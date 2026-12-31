@@ -2,9 +2,9 @@
 
 初代 PlayStation（PS1）向けの3Dホラーアドベンチャー。ゲームボーイ版とは別のリポジトリで開発する。
 
-**v0.1.2 試作**：PS1用 BIN/CUE を [ダウンロード](dist/yomotsu-yadori-ps-v0.1.2.zip) し、展開した同じディレクトリの `.cue` を PS1 エミュレーターで開く。BIOSが必要なエミュレーターでは自分で用意した正規のBIOSを使う。本配布物にBIOS・ソニーのライセンスデータは含まない。
+**v0.1.3 試作**：PS1用 BIN/CUE を [ダウンロード](dist/yomotsu-yadori-ps-v0.1.3.zip) し、展開した同じディレクトリの `.cue` を PS1 エミュレーターで開く。BIOSが必要なエミュレーターでは自分で用意した正規のBIOSを使う。本配布物にBIOS・ソニーのライセンスデータは含まない。
 
-GammaなどのCHD対応エミュレーター用：[CHD単体のダウンロード](dist/yomotsu-yadori-ps-v0.1.2.chd)。同じPS1ディスクをCHDに変換したもの。v0.1.1 で SYSTEM.CNF の起動パスを修正。v0.1.2 では Gamma で紫画面停止した SPU 音声データ手動転送を、転送完了確認付きのDMAに変更。PCSX-ReARMed（HLE）で起動・操作・効果音を確認済み。Gamma の修正版での確認待ち。ZIPをそのまま取り込む必要はない。
+GammaなどのCHD対応エミュレーター用：[CHD単体のダウンロード](dist/yomotsu-yadori-ps-v0.1.3.chd)。同じPS1ディスクをCHDに変換したもの。v0.1.1 で起動パスを修正、v0.1.2 のDMA転送で Gamma 起動成功・無音との報告。v0.1.3 ではSPUの64バイトFIFO転送を1ブロックごとに同期し、状態フラグを待ち続けない方法に変更。PCSX-ReARMed（HLE）で起動・操作・効果音を確認済み。Gamma での音声は再確認待ち。ZIPをそのまま取り込む必要はない。
 
 ![PS1上で実行した母屋の廊下](docs/screenshot-corridor.png)
 

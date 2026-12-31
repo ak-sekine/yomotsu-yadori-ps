@@ -4,31 +4,27 @@
 #include <psxspu.h>
 #include <psxetc.h>
 #include <hwregs_c.h>
-_Static_assert(sizeof(sfx_heart)%64==0, "heart DMA alignment");
-_Static_assert(sizeof(sfx_step)%64==0, "step DMA alignment");
-_Static_assert(sizeof(sfx_door)%64==0, "door DMA alignment");
-_Static_assert(sizeof(sfx_caught)%64==0, "caught DMA alignment");
+_Static_assert(sizeof(sfx_heart)%64==0, "heart SPU block alignment");
+_Static_assert(sizeof(sfx_step)%64==0, "step SPU block alignment");
+_Static_assert(sizeof(sfx_door)%64==0, "door SPU block alignment");
+_Static_assert(sizeof(sfx_caught)%64==0, "caught SPU block alignment");
 static int sound_ready;
 static int addresses[4],step_distance,last_x,last_z,last_cell,last_mode,last_heart,heart_timer;
-/* The SDK's CPU-driven transfer loops over 64-byte chunks and can stall
- * in Gamma. Native SPU DMA uses the same ADPCM data and is bounded by
- * an explicit DMA-channel completion check, not just the SPU busy bit. */
+/* Transfer one 64-byte SPU FIFO block at a time. Explicitly leave
+ * manual-write mode between blocks and give the FIFO a full VBlank
+ * to drain, instead of spinning on emulator-dependent status bits.
+ * The same native ADPCM samples are used on all PS1 targets. */
 static int upload(const unsigned char *s,int n,int at){
  if((n&63)||(at&7))return 0;
- SpuSetTransferMode(SPU_TRANSFER_BY_DMA);
- if(!SpuSetTransferStartAddr(at))return 0;
- if(SpuWrite((const uint32_t*)s,n)!=(size_t)n)return 0;
- for(int i=0;i<6;i++){
+ for(int off=0;off<n;off+=64){
+  SPU_CTRL &= ~0x30;
+  SPU_ADDR=getSPUAddr(at+off);
+  for(int i=0;i<64;i+=2)SPU_DATA=(uint16_t)s[off+i]|((uint16_t)s[off+i+1]<<8);
+  SPU_CTRL=(SPU_CTRL&~0x30)|0x10;
   VSync(0);
-  if(!(DMA_CHCR(DMA_SPU)&0x01000000u)&&!(SPU_STAT&0x0400u)){
-   SPU_CTRL &= ~0x30;
-   return 1;
-  }
+  SPU_CTRL &= ~0x30;
  }
- // If transfer cannot complete, do not block the game or play invalid data.
- DMA_CHCR(DMA_SPU)=0x00000201;
- SPU_CTRL &= ~0x30;
- return 0;
+ return 1;
 }
 void sound_init(void){
  SpuInit();boot_trace(0x00800080);
