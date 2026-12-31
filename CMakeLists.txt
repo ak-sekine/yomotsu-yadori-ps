@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.21)
+project(yomotsu_yadori_ps LANGUAGES C ASM)
+psn00bsdk_add_executable(yomotsu GPREL src/main.c src/game.c src/render.c src/data.c src/sound.c)
+target_compile_options(yomotsu PRIVATE -Wall -Wextra -O2 -fno-strict-aliasing)
+psn00bsdk_add_cd_image(disc yomotsu-yadori-ps iso.xml DEPENDS yomotsu system.cnf)

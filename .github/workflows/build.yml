@@ -1,0 +1,38 @@
+name: PS1 build
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test game logic
+        run: |
+          cc -O2 tests/test_game.c src/game.c src/data.c -o /tmp/yom-test
+          /tmp/yom-test
+      - name: Install PSn00bSDK
+        run: |
+          curl -fsSL --retry 3 https://github.com/Lameguy64/PSn00bSDK/releases/download/v0.24/PSn00bSDK-0.24-Linux.zip -o /tmp/sdk.zip
+          echo '5ada7c9478d795b22bde96ee23d6869290c14a740bcde3d57c01c342a26ded35  /tmp/sdk.zip' | sha256sum -c
+          unzip -q /tmp/sdk.zip -d /tmp/sdk
+          echo "SDK=/tmp/sdk/PSn00bSDK-0.24-Linux" >> "$GITHUB_ENV"
+          echo "/tmp/sdk/PSn00bSDK-0.24-Linux/bin" >> "$GITHUB_PATH"
+      - name: Build PS1 disc
+        run: |
+          cmake -G Ninja -S . -B build -DCMAKE_TOOLCHAIN_FILE="$SDK/lib/libpsn00b/cmake/sdk.cmake" -DPSN00BSDK_TC="$SDK" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          test -s build/yomotsu.exe
+          test -s build/yomotsu-yadori-ps.bin
+          test -s build/yomotsu-yadori-ps.cue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yomotsu-yadori-ps
+          path: |
+            build/yomotsu-yadori-ps.bin
+            build/yomotsu-yadori-ps.cue
+            build/yomotsu.exe
