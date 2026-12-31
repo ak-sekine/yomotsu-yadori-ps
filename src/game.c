@@ -25,7 +25,7 @@ static void open_edge(Game *g,int c,int d){int n=cells[c].next[d];g->door_open[c
 static void close_edges(Game *g){memset(g->door_open,0,sizeof(g->door_open));}
 static void message(Game *g,const char *text){g->dialog=text;g->dialog_return=EXPLORE;g->mode=DIALOG;g->cursor=0;}
 static void choice(Game *g,int id){g->choice=id;g->choice_step=0;g->cursor=0;g->mode=CHOICE;}
-static void collect(Game *g,int tool,const char *text){if(has(g,tool)){message(g,"もう もっている。");return;}give(g,tool);message(g,text);}
+static void collect(Game *g,int tool,const char *text){if(has(g,tool)){message(g,"もう持っている。");return;}give(g,tool);message(g,text);}
 static int direction(int angle){return ((angle+32)&255)/64;}
 static int sqdist(int x,int z,int tx,int tz){int a=(tx-x)/32,b=(tz-z)/32;return a*a+b*b;}
 static void position(Game *g,int c,int a){g->cell=c;g->region=cells[c].region;g->x=centerx(c);g->z=centerz(c);g->angle=a&255;}
@@ -85,86 +85,86 @@ static int try_move(Game *g,int x,int z){
   g->x=x;g->z=z;g->cell=n;return 1;
 }
 int game_nearest_door(const Game *g,int *dir){int c=g->cell;int lx=g->x-centerx(c),lz=g->z-centerz(c),d=direction(g->angle);if(dir)*dir=d;if(dx[d]*lx+dz[d]*lz<10)return -1;if(cells[c].portal[d]>=0)return cells[c].portal[d];if(cells[c].wall[d]>=2&&cells[c].next[d]>=0)return cells[c].next[d];return -1;}
-static int door(Game *g){int d,n=game_nearest_door(g,&d);if(n<0)return 0;int c=g->cell;if(cells[c].portal[d]>=0){if((g->progress.returned&cells[c].need[d])!=cells[c].need[d]){message(g,"まだ ふういんされている。\nおもやへ どうぐを もちかえろう。");return 1;}
+static int door(Game *g){int d,n=game_nearest_door(g,&d);if(n<0)return 0;int c=g->cell;if(cells[c].portal[d]>=0){if((g->progress.returned&cells[c].need[d])!=cells[c].need[d]){message(g,"まだ封印されている。\n母屋へ道具を持ち帰ろう。");return 1;}
     if(cells[n].region==0)g->progress.returned|=g->progress.inventory&7;
     position(g,n,g->angle);int nd=-1;for(int i=0;i<4;i++)if(cells[n].portal[i]==c)nd=i;
     if(nd>=0){g->x-=dx[nd]*220;g->z-=dz[nd]*220;}close_edges(g);init_ghosts(g);return 1;}
-  if(game_locked(g,n)){message(g,"とびらに かぎが かかっている。");return 1;}if(game_edge_open(g,c,d))return 0;open_edge(g,c,d);return 1;}
+  if(game_locked(g,n)){message(g,"扉に鍵がかかっている。");return 1;}if(game_edge_open(g,c,d))return 0;open_edge(g,c,d);return 1;}
 int game_target_count(const Game *g){return cells[g->cell].room?4:0;}
-const char *game_target_label(const Game *g,int idx){if(cells[g->cell].target<0||idx<0||idx>3)return "とびら";return targets[cells[g->cell].target+idx].label;}
+const char *game_target_label(const Game *g,int idx){if(cells[g->cell].target<0||idx<0||idx>3)return "扉";return targets[cells[g->cell].target+idx].label;}
 static int select_art(const char *a){if(!a)return -1;if(!strncmp(a,"person:host",11))return 10;if(!strncmp(a,"person:",7))return 11;if(strstr(a,"desk"))return 13;if(strstr(a,"jar"))return 14;if(strstr(a,"lantern"))return 15;if(strstr(a,"closet"))return 6;if(strstr(a,"shoji"))return 7;if(strstr(a,"shelf")||strstr(a,"cabinet")||strstr(a,"drawer")||strstr(a,"box"))return 12;return -1;}
-void game_inspect(Game *g,int t){if(cells[g->cell].target<0||t<0||t>3){message(g,"しらべる ものは ない。");return;}const Target *a=&targets[cells[g->cell].target+t];g->portrait=select_art(a->art);
+void game_inspect(Game *g,int t){if(cells[g->cell].target<0||t<0||t>3){message(g,"調べる物はない。");return;}const Target *a=&targets[cells[g->cell].target+t];g->portrait=select_art(a->art);
   switch(a->action){
     case ACT_HideInCloset:g->hidden=1;g->mode=HIDDEN;g->portrait=-1;g->angle=((cells[g->cell].closet+2)&3)*64;g->x=centerx(g->cell)+dx[cells[g->cell].closet]*360;g->z=centerz(g->cell)+dz[cells[g->cell].closet]*360;return;
     case ACT_InspectDiary:choice(g,P_SAVE);return;
     case ACT_InspectHost:message(g,host_text[(g->progress.returned==7)?3:(g->progress.returned&2)?2:(g->progress.returned&1)?1:0]);return;
-    case ACT_TakeDrawerKey:if(flag(g,DRAWER))message(g,"かぎは もう つかった。");else collect(g,14,"かごの なかに かぎが ある。\nひきだしの かぎを とった。");break;
-    case ACT_InspectRoundTagDrawer:if(!flag(g,DRAWER))message(g,"ひきだしに かぎが\nかかっている。");else if(flag(g,TAG))message(g,"まるの ふだは もう つかった。");else collect(g,8,"ひきだしに まるの ふだが あった。");break;
-    case ACT_InspectKeyBox:if(!flag(g,TAG))message(g,"かぎばこに まるい あなが ある。\nまるの ふだは 16ばんの きゃくしつに。");else if(!flag(g,KEYBOX)){choice(g,P_KNOBS);return;}else if(flag(g,BOX))message(g,"はこの かぎは もう つかった。");else collect(g,3,"はこの かぎを とった。");break;
-    case ACT_InspectMatchShelf:if(!flag(g,SHELF1)){choice(g,P_SHELF1);return;}if(!flag(g,SHELF2)){choice(g,P_SHELF2);return;}message(g,"たなは もう ずらしてある。");break;
-    case ACT_GiveMatch:if(!flag(g,SHELF2))message(g,"はこは たなの うらだ。");else if(!flag(g,BOX))message(g,"しまの はこには かぎが かかっている。");else collect(g,0,"マッチを とった。\nおもやへ もちかえろう。");break;
-    case ACT_TakeBottle:if(!flag(g,CUPBOARD)){choice(g,P_CUPBOARD);return;}if(has(g,1))message(g,"もう からっぽだ。");else collect(g,4,"とだなの なかに あきびんが あった。");break;
-    case ACT_InspectRinse:message(g,"おけに みずが はってある。\nびんを すすげそうだ。");break;
-    case ACT_TakeCloth:if(flag(g,FILTER))message(g,"てぬぐいは もう つかった。");else collect(g,6,"かごの なかに きれいな てぬぐいが あった。");break;
-    case ACT_GiveOil:if(!flag(g,SPOUT)){choice(g,P_SPOUT);return;}if(!flag(g,FILTER))message(g,"てぬぐいを はさめそうだ。");else if(!flag(g,VALVE)){choice(g,P_VALVE);return;}else message(g,"きれいな びんで くめそうだ。");break;
-    case ACT_TakeWeight:if(flag(g,WEIGHT))message(g,"おもりは もう つかった。");else collect(g,7,"どうぐばこの なかに おもりが あった。");break;
-    case ACT_OpenBolt:if(!flag(g,WEIGHT))message(g,"とだなが おもい。\nおおきい おもりを かけよう。");else if(!flag(g,LIFT)){choice(g,P_LIFT);return;}else if(flag(g,CABINET))message(g,"くらの かぎは もう つかった。");else collect(g,9,"くらの かぎを とった。");break;
-    case ACT_PrepareWick:if(has(g,2))message(g,"しんは もう つかった。");else collect(g,5,"つくえから きりそろえた\nとうろうの しんを とった。");break;
-    case ACT_InspectLanternCabinet:message(g,flag(g,CABINET)?"とだなは あいている。":"とだなには かぎが かかっている。");break;
-    case ACT_GiveLantern:if(!flag(g,CABINET))message(g,"まず とだなを あけよう。");else if(!flag(g,LID)){choice(g,P_LID);return;}else message(g,"とうろうに しんが ない。");break;
-    case ACT_InspectStarLantern:message(g,"ほしの とうろうは かざりだ。");break;
-    case ACT_TakeShutterKey:if(flag(g,SHOJIKEY))message(g,"かぎは もう つかった。");else collect(g,15,"たなに かぎが ある。\nしょうじの かぎを とった。");break;
-    case ACT_Puzzle7:if(!flag(g,SHOJIKEY))message(g,"しょうじに かぎが かかっている。");else if(!flag(g,SHOJI)){choice(g,P_SHOJI);return;}else message(g,"ひがしの しょうじは あいている。");break;
-    case ACT_Puzzle8:if(!flag(g,SHOJI))message(g,"まず しょうじを あけよう。");else if(!flag(g,WIND)){choice(g,P_WIND);return;}else message(g,"かざよけは たててある。");break;
-    case ACT_InspectBells:if(!flag(g,WIND))message(g,"かざよけの したくが まだだ。");else if(!flag(g,BELLS)){choice(g,P_BELLS);return;}else message(g,"かねの おとは とおざかった。");break;
-    case ACT_OpenFinalLatch:if(flag(g,SHOJI)&&flag(g,WIND)&&flag(g,BELLS)){setflag(g,ALTAR);message(g,"ふういんが とけた。\nおくりびの まに はいれる。");}else message(g,"しょうじ、かざよけ、かね。\nみっつの したくが まだだ。");break;
-    case ACT_InspectRite:message(g,!flag(g,STAND)?"とうろうを おく だいだ。":!flag(g,FILL)?"とうゆを いれる ところだ。":"マッチで ひを ともそう。");break;
-    case ACT_ExchangeGuest0:case ACT_ExchangeGuest1:case ACT_ExchangeGuest2:case ACT_ExchangeGuest3:{int k=a->action-ACT_ExchangeGuest0;const char *m[]={"おにぎりが たべたい。\nへやの かぎと こうかんしよう。","せっけんが ほしい。\nへやの かぎと こうかんしよう。","まくらが ほしい。\nへやの かぎと こうかんしよう。","おにぎりが たべたい。\nへやの かぎと こうかんしよう。"};message(g,has(g,k+16)?"ありがとう。 たすかったよ。":m[k]);break;}
-    case ACT_ExchangePickup0:case ACT_ExchangePickup1:case ACT_ExchangePickup2:case ACT_ExchangePickup3:{int k=a->action-ACT_ExchangePickup0;const char *m[]={"おにぎりを とった。","せっけんを とった。","まくらを とった。","おにぎりを とった。"};if(g->progress.pickups&BIT(k))message(g,"もう なにも ない。");else{g->progress.pickups|=BIT(k);collect(g,10+k,m[k]);}break;}
-    default:message(g,a->text[0]?a->text:"とくに なにも ない。");break;
+    case ACT_TakeDrawerKey:if(flag(g,DRAWER))message(g,"鍵はもう使った。");else collect(g,14,"籠の中に鍵がある。\n引き出しの鍵を取った。");break;
+    case ACT_InspectRoundTagDrawer:if(!flag(g,DRAWER))message(g,"引き出しに鍵が\nかかっている。");else if(flag(g,TAG))message(g,"丸の札はもう使った。");else collect(g,8,"引き出しに丸の札があった。");break;
+    case ACT_InspectKeyBox:if(!flag(g,TAG))message(g,"鍵箱に丸い穴がある。\n丸の札は16番の客室に。");else if(!flag(g,KEYBOX)){choice(g,P_KNOBS);return;}else if(flag(g,BOX))message(g,"箱の鍵はもう使った。");else collect(g,3,"箱の鍵を取った。");break;
+    case ACT_InspectMatchShelf:if(!flag(g,SHELF1)){choice(g,P_SHELF1);return;}if(!flag(g,SHELF2)){choice(g,P_SHELF2);return;}message(g,"棚はもうずらしてある。");break;
+    case ACT_GiveMatch:if(!flag(g,SHELF2))message(g,"箱は棚の裏だ。");else if(!flag(g,BOX))message(g,"縞模様の箱には鍵がかかっている。");else collect(g,0,"マッチを取った。\n母屋へ持ち帰ろう。");break;
+    case ACT_TakeBottle:if(!flag(g,CUPBOARD)){choice(g,P_CUPBOARD);return;}if(has(g,1))message(g,"もう空っぽだ。");else collect(g,4,"戸棚の中に空き瓶があった。");break;
+    case ACT_InspectRinse:message(g,"桶に水が張ってある。\n瓶をすすげそうだ。");break;
+    case ACT_TakeCloth:if(flag(g,FILTER))message(g,"手拭いはもう使った。");else collect(g,6,"籠の中にきれいな手拭いがあった。");break;
+    case ACT_GiveOil:if(!flag(g,SPOUT)){choice(g,P_SPOUT);return;}if(!flag(g,FILTER))message(g,"手拭いを挟めそうだ。");else if(!flag(g,VALVE)){choice(g,P_VALVE);return;}else message(g,"きれいな瓶で汲めそうだ。");break;
+    case ACT_TakeWeight:if(flag(g,WEIGHT))message(g,"重りはもう使った。");else collect(g,7,"道具箱の中に重りがあった。");break;
+    case ACT_OpenBolt:if(!flag(g,WEIGHT))message(g,"戸棚が重い。\n大きな重りをかけよう。");else if(!flag(g,LIFT)){choice(g,P_LIFT);return;}else if(flag(g,CABINET))message(g,"蔵の鍵はもう使った。");else collect(g,9,"蔵の鍵を取った。");break;
+    case ACT_PrepareWick:if(has(g,2))message(g,"芯はもう使った。");else collect(g,5,"机から切り揃えた\n灯籠の芯を取った。");break;
+    case ACT_InspectLanternCabinet:message(g,flag(g,CABINET)?"戸棚は開いている。":"戸棚には鍵がかかっている。");break;
+    case ACT_GiveLantern:if(!flag(g,CABINET))message(g,"まず戸棚を開けよう。");else if(!flag(g,LID)){choice(g,P_LID);return;}else message(g,"灯籠に芯がない。");break;
+    case ACT_InspectStarLantern:message(g,"星印の灯籠は飾りだ。");break;
+    case ACT_TakeShutterKey:if(flag(g,SHOJIKEY))message(g,"鍵はもう使った。");else collect(g,15,"棚に鍵がある。\n障子の鍵を取った。");break;
+    case ACT_Puzzle7:if(!flag(g,SHOJIKEY))message(g,"障子に鍵がかかっている。");else if(!flag(g,SHOJI)){choice(g,P_SHOJI);return;}else message(g,"東の障子は開いている。");break;
+    case ACT_Puzzle8:if(!flag(g,SHOJI))message(g,"まず障子を開けよう。");else if(!flag(g,WIND)){choice(g,P_WIND);return;}else message(g,"風除けは立ててある。");break;
+    case ACT_InspectBells:if(!flag(g,WIND))message(g,"風除けの支度がまだだ。");else if(!flag(g,BELLS)){choice(g,P_BELLS);return;}else message(g,"鐘の音は遠ざかった。");break;
+    case ACT_OpenFinalLatch:if(flag(g,SHOJI)&&flag(g,WIND)&&flag(g,BELLS)){setflag(g,ALTAR);message(g,"封印が解けた。\n送り火の間に入れる。");}else message(g,"障子、風除け、鐘。\n三つの支度がまだだ。");break;
+    case ACT_InspectRite:message(g,!flag(g,STAND)?"灯籠を置く台だ。":!flag(g,FILL)?"灯油を入れるところだ。":"マッチで火を灯そう。");break;
+    case ACT_ExchangeGuest0:case ACT_ExchangeGuest1:case ACT_ExchangeGuest2:case ACT_ExchangeGuest3:{int k=a->action-ACT_ExchangeGuest0;const char *m[]={"おにぎりが食べたい。\n部屋の鍵と交換しよう。","石鹸が欲しい。\n部屋の鍵と交換しよう。","枕が欲しい。\n部屋の鍵と交換しよう。","おにぎりが食べたい。\n部屋の鍵と交換しよう。"};message(g,has(g,k+16)?"ありがとう。 助かったよ。":m[k]);break;}
+    case ACT_ExchangePickup0:case ACT_ExchangePickup1:case ACT_ExchangePickup2:case ACT_ExchangePickup3:{int k=a->action-ACT_ExchangePickup0;const char *m[]={"おにぎりを取った。","石鹸を取った。","枕を取った。","おにぎりを取った。"};if(g->progress.pickups&BIT(k))message(g,"もう何もない。");else{g->progress.pickups|=BIT(k);collect(g,10+k,m[k]);}break;}
+    default:message(g,a->text[0]?a->text:"特に何もない。");break;
   }
   noise(g,0);
 }
 int game_items(const Game *g,int *items){int n=0;for(int i=0;i<22;i++)if(has(g,i))items[n++]=i;return n;}
-void game_use(Game *g,int tool,int t){if(tool<0||tool>=22||!has(g,tool)){message(g,"どうぐが ない。");return;}
- if(tool==20){message(g,"あくりょうの いる ほうが ひかる。\nちかいほど てんめつが はやい。");return;}
- if(tool==21){message(g,"SELECTで いまいる たてものの\nちずが ひらく。");return;}
- if(t<0||cells[g->cell].target<0){int d,n=game_nearest_door(g,&d),k=locked_index(n);if(k>=0&&tool==16+(k%4)){g->progress.unlock[k]=1;open_edge(g,g->cell,d);message(g,"へやの かぎを あけた。");return;}message(g,"ここには つかえない。");noise(g,0);return;}
+void game_use(Game *g,int tool,int t){if(tool<0||tool>=22||!has(g,tool)){message(g,"道具がない。");return;}
+ if(tool==20){message(g,"悪霊のいる方が光る。\n近いほど点滅が速い。");return;}
+ if(tool==21){message(g,"SELECTで今いる建物の\n地図が開く。");return;}
+ if(t<0||cells[g->cell].target<0){int d,n=game_nearest_door(g,&d),k=locked_index(n);if(k>=0&&tool==16+(k%4)){g->progress.unlock[k]=1;open_edge(g,g->cell,d);message(g,"部屋の鍵を開けた。");return;}message(g,"ここには使えない。");noise(g,0);return;}
  const Target *a=&targets[cells[g->cell].target+t];g->portrait=select_art(a->art);int act=a->action;
- if(tool==14&&act==ACT_InspectRoundTagDrawer){use(g,14);setflag(g,DRAWER);message(g,"ひきだしの かぎを あけた。");}
- else if(tool==8&&act==ACT_InspectKeyBox){use(g,8);setflag(g,TAG);message(g,"まるの ふだを さした。\nかぎばこの おおいが はずれた。");}
- else if(tool==3&&act==ACT_GiveMatch&&flag(g,SHELF2)){use(g,3);setflag(g,BOX);message(g,"しまの はこを あけた。\nもういちど しらべてみよう。");}
+ if(tool==14&&act==ACT_InspectRoundTagDrawer){use(g,14);setflag(g,DRAWER);message(g,"引き出しの鍵を開けた。");}
+ else if(tool==8&&act==ACT_InspectKeyBox){use(g,8);setflag(g,TAG);message(g,"丸の札を差した。\n鍵箱の覆いが外れた。");}
+ else if(tool==3&&act==ACT_GiveMatch&&flag(g,SHELF2)){use(g,3);setflag(g,BOX);message(g,"縞模様の箱を開けた。\nもう一度調べてみよう。");}
  else if(tool==4&&act==ACT_InspectRinse){choice(g,P_RINSE);return;}
- else if(tool==6&&act==ACT_GiveOil&&flag(g,SPOUT)){use(g,6);setflag(g,FILTER);message(g,"てぬぐいを はさんだ。");}
- else if(tool==4&&act==ACT_GiveOil&&flag(g,RINSE)&&flag(g,VALVE)){use(g,4);give(g,1);message(g,"びんに とうゆを くんだ。\nおもやへ もちかえろう。");}
+ else if(tool==6&&act==ACT_GiveOil&&flag(g,SPOUT)){use(g,6);setflag(g,FILTER);message(g,"手拭いを挟んだ。");}
+ else if(tool==4&&act==ACT_GiveOil&&flag(g,RINSE)&&flag(g,VALVE)){use(g,4);give(g,1);message(g,"瓶に灯油を汲んだ。\n母屋へ持ち帰ろう。");}
  else if(tool==7&&act==ACT_OpenBolt){choice(g,P_WEIGHT);return;}
- else if(tool==9&&act==ACT_InspectLanternCabinet){use(g,9);setflag(g,CABINET);message(g,"とだなの かぎを あけた。");}
- else if(tool==5&&act==ACT_GiveLantern&&flag(g,CABINET)&&flag(g,LID)){use(g,5);give(g,2);message(g,"しんを つけて とうろうを とった。\nおもやへ もどろう。");}
- else if(tool==15&&act==ACT_Puzzle7){use(g,15);setflag(g,SHOJIKEY);message(g,"しょうじの かぎを あけた。");}
- else if(tool==2&&act==ACT_InspectRite&&flag(g,ALTAR)){setflag(g,STAND);message(g,"にしの だいに とうろうを おいた。");}
- else if(tool==1&&act==ACT_InspectRite&&flag(g,STAND)){setflag(g,FILL);message(g,"しるしまで とうゆを いれた。");}
+ else if(tool==9&&act==ACT_InspectLanternCabinet){use(g,9);setflag(g,CABINET);message(g,"戸棚の鍵を開けた。");}
+ else if(tool==5&&act==ACT_GiveLantern&&flag(g,CABINET)&&flag(g,LID)){use(g,5);give(g,2);message(g,"芯を付けて灯籠を取った。\n母屋へ戻ろう。");}
+ else if(tool==15&&act==ACT_Puzzle7){use(g,15);setflag(g,SHOJIKEY);message(g,"障子の鍵を開けた。");}
+ else if(tool==2&&act==ACT_InspectRite&&flag(g,ALTAR)){setflag(g,STAND);message(g,"西の台に灯籠を置いた。");}
+ else if(tool==1&&act==ACT_InspectRite&&flag(g,STAND)){setflag(g,FILL);message(g,"印まで灯油を入れた。");}
  else if(tool==0&&act==ACT_InspectRite&&flag(g,FILL)&&g->progress.returned==7){g->mode=CLEAR;return;}
- else if(act>=ACT_ExchangeGuest0&&act<=ACT_ExchangeGuest3&&tool==10+act-ACT_ExchangeGuest0){use(g,tool);give(g,16+act-ACT_ExchangeGuest0);message(g,"ありがとう。\nおしいれの ある へやの かぎだよ。");}
- else message(g,"ここには つかえない。");
+ else if(act>=ACT_ExchangeGuest0&&act<=ACT_ExchangeGuest3&&tool==10+act-ACT_ExchangeGuest0){use(g,tool);give(g,16+act-ACT_ExchangeGuest0);message(g,"ありがとう。\n押入れのある部屋の鍵だよ。");}
+ else message(g,"ここには使えない。");
  noise(g,0);
 }
 int game_choice_count(const Game *g){return g->choice==P_KNOBS?4:(g->choice==P_WIND||g->choice==P_BELLS)?3:2;}
-const char *game_choice_label(const Game *g,int i){if(i==game_choice_count(g)-1)return "なにもしない";switch(g->choice){
- case P_KNOBS:return (const char*[]){"ひだりの つまみ","まんなかの つまみ","みぎの つまみ"}[i];
- case P_BELLS:return i?"ちいさい かね":"おおきい かね";
- case P_WIND:return i?"にしに たてる":"ひがしに たてる";
- case P_SPOUT:return "ふたを はずす";case P_LIFT:return "もちあげる";case P_SHOJI:return "ひらく";case P_RINSE:return "びんを すすぐ";case P_VALVE:return "せんを ひらく";case P_WEIGHT:return "おもりを かける";case P_LID:return "ふたを あける";case P_SHELF1:return "たなを ずらす";case P_SHELF2:return "もういちど ずらす";case P_CUPBOARD:return "とびらを あける";case P_SAVE:return "きろくする";default:return "じっこうする";}}
+const char *game_choice_label(const Game *g,int i){if(i==game_choice_count(g)-1)return "何もしない";switch(g->choice){
+ case P_KNOBS:return (const char*[]){"左のつまみ","真ん中のつまみ","右のつまみ"}[i];
+ case P_BELLS:return i?"小さい鐘":"大きい鐘";
+ case P_WIND:return i?"西に立てる":"東に立てる";
+ case P_SPOUT:return "蓋を外す";case P_LIFT:return "持ち上げる";case P_SHOJI:return "開く";case P_RINSE:return "瓶をすすぐ";case P_VALVE:return "栓を開く";case P_WEIGHT:return "重りをかける";case P_LID:return "蓋を開ける";case P_SHELF1:return "棚をずらす";case P_SHELF2:return "もう一度ずらす";case P_CUPBOARD:return "扉を開ける";case P_SAVE:return "記録する";default:return "実行する";}}
 void game_choose(Game *g,int option){if(option==game_choice_count(g)-1){g->mode=EXPLORE;g->portrait=-1;return;}int f=-1,loud=0;const char *m="できた。";
  switch(g->choice){
- case P_KNOBS:{int seq[]={0,2,1};if(option!=seq[g->choice_step]){g->choice_step=0;message(g,"ちがうようだ。\nてがかりを さがそう。");noise(g,0);return;}if(++g->choice_step<3){noise(g,0);return;}f=KEYBOX;m="かぎばこの ふたが あいた。";break;}
- case P_BELLS:{int seq[]={1,0,1};noise(g,option==0);if(option!=seq[g->choice_step]){message(g,"ちがうようだ。");return;}if(++g->choice_step<3)return;f=BELLS;m="かねの おとが とおざかる。";break;}
- case P_WIND:if(option){message(g,"かぜを ふせげない。");break;}f=WIND;m="ひがしに かざよけを たてた。";break;
- case P_SPOUT:f=SPOUT;loud=1;m="ふたを はずした。";break;case P_LIFT:f=LIFT;loud=1;m="とだなを もちあげた。\nなかに かぎが みえる。";break;
- case P_SHOJI:f=SHOJI;m="ひがしの しょうじを あけた。";break;case P_RINSE:f=RINSE;loud=1;m="みずで びんを すすいだ。";break;
- case P_VALVE:f=VALVE;loud=1;m="せんを ひらいた。";break;case P_WEIGHT:f=WEIGHT;loud=1;use(g,7);m="おもりを かけた。";break;
- case P_LID:f=LID;m="ふたを はずした。";break;case P_SHELF1:f=SHELF1;loud=1;m="たなを すこし ずらした。";break;
- case P_SHELF2:f=SHELF2;loud=1;m="しまの はこに てが とどく。";break;case P_CUPBOARD:f=CUPBOARD;loud=1;m="とだなを あけた。";break;
- case P_SAVE:game_checkpoint(g);g->request_save=1;message(g,"にっきちょうに きろくした。");return;}
+ case P_KNOBS:{int seq[]={0,2,1};if(option!=seq[g->choice_step]){g->choice_step=0;message(g,"違うようだ。\n手がかりを探そう。");noise(g,0);return;}if(++g->choice_step<3){noise(g,0);return;}f=KEYBOX;m="鍵箱の蓋が開いた。";break;}
+ case P_BELLS:{int seq[]={1,0,1};noise(g,option==0);if(option!=seq[g->choice_step]){message(g,"違うようだ。");return;}if(++g->choice_step<3)return;f=BELLS;m="鐘の音が遠ざかる。";break;}
+ case P_WIND:if(option){message(g,"風を防げない。");break;}f=WIND;m="東に風除けを立てた。";break;
+ case P_SPOUT:f=SPOUT;loud=1;m="蓋を外した。";break;case P_LIFT:f=LIFT;loud=1;m="戸棚を持ち上げた。\n中に鍵が見える。";break;
+ case P_SHOJI:f=SHOJI;m="東の障子を開けた。";break;case P_RINSE:f=RINSE;loud=1;m="水で瓶をすすいだ。";break;
+ case P_VALVE:f=VALVE;loud=1;m="栓を開いた。";break;case P_WEIGHT:f=WEIGHT;loud=1;use(g,7);m="重りをかけた。";break;
+ case P_LID:f=LID;m="蓋を外した。";break;case P_SHELF1:f=SHELF1;loud=1;m="棚を少しずらした。";break;
+ case P_SHELF2:f=SHELF2;loud=1;m="縞模様の箱に手が届く。";break;case P_CUPBOARD:f=CUPBOARD;loud=1;m="戸棚を開けた。";break;
+ case P_SAVE:game_checkpoint(g);g->request_save=1;message(g,"日記帳に記録した。");return;}
  if(f>=0)setflag(g,f);message(g,m);if(g->choice!=P_BELLS)noise(g,loud);
 }
 int game_crystal(const Game *g){int mask=0;for(int i=0;i<g->ghosts_count;i++){const Ghost *e=&g->ghosts[i];int a=e->x-g->x,b=e->z-g->z,d=sqdist(e->x,e->z,g->x,g->z);if(d>=320*320)continue;int range=1;while(range<9&&d>range*range*1024)range++;int rates[]={0,8,12,17,27,32,38,45,54,64};if((g->frame/rates[range])&1)continue;
@@ -189,7 +189,7 @@ void game_tick(Game *g,unsigned held,unsigned edge){
  else if(g->mode==DIALOG){if(edge&(OK|BACK)){g->mode=EXPLORE;g->portrait=-1;}}
  else if(g->mode==CHOICE){cursor(g,edge,game_choice_count(g));if(edge&OK)game_choose(g,g->cursor);else if(edge&BACK){g->mode=EXPLORE;g->portrait=-1;}}
  else if(g->mode==COMMAND){cursor(g,edge,2);if(edge&OK){g->mode=g->cursor?INVENTORY:INSPECT;g->cursor=0;}else if(edge&BACK)g->mode=EXPLORE;}
- else if(g->mode==INSPECT){int n=game_target_count(g);cursor(g,edge,n);if(edge&OK){if(n)game_inspect(g,g->cursor);else message(g,"しらべる ものは ない。");}else if(edge&BACK)g->mode=EXPLORE;}
+ else if(g->mode==INSPECT){int n=game_target_count(g);cursor(g,edge,n);if(edge&OK){if(n)game_inspect(g,g->cursor);else message(g,"調べる物はない。");}else if(edge&BACK)g->mode=EXPLORE;}
  else if(g->mode==INVENTORY){int it[22],n=game_items(g,it);cursor(g,edge,n);if((edge&OK)&&n){g->tool=it[g->cursor];if(g->tool>=20)game_use(g,g->tool,-1);else{g->mode=USE_TARGET;g->cursor=0;}}else if(edge&BACK)g->mode=EXPLORE;}
  else if(g->mode==USE_TARGET){int n=game_target_count(g)+1;cursor(g,edge,n);if(edge&OK)game_use(g,g->tool,g->cursor==n-1?-1:g->cursor);else if(edge&BACK){g->mode=INVENTORY;g->cursor=0;}}
  else if(g->mode==EXPLORE){
@@ -198,10 +198,11 @@ void game_tick(Game *g,unsigned held,unsigned edge){
    else if(edge&OK){if(!door(g)){g->mode=COMMAND;g->cursor=0;}}
    else {int turn=((held&RIGHT)?1:0)-((held&LEFT)?1:0);g->angle=(g->angle+turn*3)&255;
      int f=((held&UP)?1:0)-((held&DOWN)?1:0),s=((held&STRAFE_R)?1:0)-((held&STRAFE_L)?1:0);int moving=0;
-     if((f||s)&&g->stamina>0){int speed=(held&RUN)?64:40;int vx=((f*turn_sin[g->angle]+s*turn_sin[(g->angle+64)&255])*speed)>>12;int vz=((-f*turn_sin[(g->angle+64)&255]+s*turn_sin[g->angle])*speed)>>12;
-       if(f&&s){vx=vx*181/256;vz=vz*181/256;}int oldx=g->x,oldz=g->z;try_move(g,g->x+vx,g->z);try_move(g,g->x,g->z+vz);moving=(oldx!=g->x||oldz!=g->z);
-       if(moving){g->rest=0;g->stamina-=held&RUN?5:2;if(g->stamina<0)g->stamina=0;}}
-     if(!moving&&++g->rest>36){g->stamina+=8;if(g->stamina>1000)g->stamina=1000;}
+     int dash=(held&RUN)&&g->stamina>0;
+     if(f||s){int speed=dash?96:52;int vx=((f*turn_sin[g->angle]+s*turn_sin[(g->angle+64)&255])*speed)>>12;int vz=((-f*turn_sin[(g->angle+64)&255]+s*turn_sin[g->angle])*speed)>>12;
+       if(f&&s){vx=vx*181/256;vz=vz*181/256;}int oldx=g->x,oldz=g->z;try_move(g,g->x+vx,g->z);try_move(g,g->x,g->z+vz);moving=(oldx!=g->x||oldz!=g->z);}
+     if(moving&&dash){g->rest=0;g->stamina-=5;if(g->stamina<0)g->stamina=0;}
+     else if(!(held&RUN)&&++g->rest>36){g->stamina+=8;if(g->stamina>1000)g->stamina=1000;}
    }
  }
  for(int i=0;i<g->ghosts_count&&g->mode!=CAUGHT;i++)ghost_tick(g,&g->ghosts[i]);

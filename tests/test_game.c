@@ -23,7 +23,11 @@ int main(void){
  new_game();
  // Actual directional inputs move the camera by sub-cell increments.
  int x=g.x,z=g.z;game_tick(&g,UP,UP);assert(g.cell==80);assert(g.x!=x||g.z!=z);
- for(int i=0;i<20;i++)game_tick(&g,UP,0);assert(g.cell==80);
+ for(int i=0;i<20;i++)game_tick(&g,UP,0);assert(g.cell==80&&g.stamina==1000);
+ at(80);g.angle=0;int wz=g.z;game_tick(&g,UP,UP);int walk=wz-g.z;
+ at(80);g.angle=0;wz=g.z;game_tick(&g,UP|RUN,UP|RUN);assert(wz-g.z>walk&&g.stamina==995);
+ at(80);g.angle=0;g.stamina=0;wz=g.z;game_tick(&g,UP|RUN,UP|RUN);assert(wz-g.z==walk&&g.stamina==0);
+ g.stamina=1000;
  // Gates gated by items taken back to the safe hub.
  gate(84,1);assert(g.region==0);
  gate(82,0);assert(g.region==1);assert(g.ghosts_count==1);

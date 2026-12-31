@@ -1,9 +1,10 @@
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import stages as s, puzzles as p
+from japanese import localize
 import math,json,re,sys,collections
 ROOT=Path(__file__).resolve().parents[1]
-def q(x): return json.dumps(x,ensure_ascii=False)
+def q(x): return json.dumps(localize(x),ensure_ascii=False)
 def msg(key): return '\n'.join(p.CLUES.get(key,s.TEXT.get(key,())))
 acts=sorted({a for ts in p.ROOM_TARGETS.values() for _,a,_ in ts} | {'Door'})
 enums={a:i for i,a in enumerate(acts)}
@@ -52,6 +53,7 @@ lines+=['};','const char *tool_labels[22]={'+','.join(map(q,p.TOOL_LABELS))+'};'
 jpn=''.join(lines)+(ROOT/'src/game.c').read_text()+(ROOT/'src/main.c').read_text()+(ROOT/'src/render.c').read_text()
 chars=sorted({c for c in jpn if ord(c)>=32 and (ord(c)<127 or ord(c)>127)}-{'\n','\r','\t'})
 # Limit to actual UI glyphs (all Japanese + printable ASCII).
+assert len(chars)<=2560, 'font atlas capacity exceeded'
 font=ImageFont.truetype(str(Path(sys.argv[1]) if len(sys.argv)>1 else '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'),14,index=0)
 lines+=['const uint16_t font_chars[]={'+','.join(str(ord(c)) for c in chars)+'};','const int font_count=sizeof(font_chars)/sizeof(font_chars[0]);','const uint8_t font_bitmap[][32]={']
 for c in chars:

@@ -93,17 +93,17 @@ def walk_until(check,limit=220):
  else:raise AssertionError(('walk failed',state()))
  buttons.clear();run(4)
 run(220);assert state()[6]==0, state();title=shot('title')
-tap(8);run(20);assert state()[6]==1;wake=shot('opening');assert title!=wake
-for i in range(6):tap(8)
+tap(0);run(20);assert state()[6]==1;wake=shot('opening');assert title!=wake
+for i in range(6):tap(0)
 run(20);assert state()[6]==2 and state()[2]==80;room=shot('starting_room');assert room!=wake
 # Save via the actual diary menu and inspect the emulated memory card.
-for _ in range(4):tap(8)
+for _ in range(4):tap(0)
 run(30);save=shot('diary');print('diary state',state()[6],flush=True)
-tap(0);run(6);assert state()[6]==2
+tap(8);run(6);assert state()[6]==2
 turn_to(192);turned=shot('turn');assert room!=turned,"turn did not produce a new view"
 tap(2);run(10);assert state()[6]==9;mapview=shot('map');assert mapview!=turned
-tap(0);run(6);assert state()[6]==2
-turn_to(0);walk_until(lambda s:s[1]<850);tap(8);assert state()[6]==2
+tap(8);run(6);assert state()[6]==2
+turn_to(0);walk_until(lambda s:s[1]<850);tap(0);assert state()[6]==2
 walk_until(lambda s:s[2]==85 and abs(s[1])<=65);shot('hub_corridor')
 # Optional visual regression sweep at the old-wing entrance, where oblique
 # fusuma handles were stretched and black wedges appeared along the screen edge.
@@ -112,7 +112,7 @@ if '--rotation' in sys.argv[4:]:
   turn_to(angle);shot('old_wing_angle_'+str(angle))
 
 turn_to(64);walk_until(lambda s:s[2]==83 and abs(s[0])<=65)
-turn_to(0);walk_until(lambda s:s[2]==82 and s[1]<-1200);tap(8);run(12)
+turn_to(0);walk_until(lambda s:s[2]==82 and s[1]<-1200);tap(0);run(12)
 assert state()[2]==318, state();shot('guest_wing')
 tap(2);run(12);shot('guest_map');assert state()[6]==9
 print('native movement, actual room doorway, hub portal, map and audio peak',audio_peak,flush=True)
@@ -125,7 +125,26 @@ core.retro_reset(); run(220); shot('title_after_reset')
 saved=struct.unpack('<i',C.string_at(core.retro_get_memory_data(2)+addr+48,4))[0]
 print('saved flag after emulated reset',saved,flush=True)
 assert saved==1,'memory card diary survives an emulated reset'
-tap(5);tap(8);run(12);assert state()[6]==2 and state()[2]==80,'Continue returns to the saved room'
+tap(5);tap(0);run(12);assert state()[6]==2 and state()[2]==80,'Continue returns to the saved room'
+# Cross starts/decides; Circle cancels menus and sprints in exploration.
+tap(0);assert state()[6]==3
+tap(8);assert state()[6]==2
+turn_to(0);before=state()
+def movement_tick(keys):
+ old=state()[15];buttons.update(keys)
+ for _ in range(20):
+  run(1)
+  if state()[15]!=old:break
+ else:raise AssertionError('movement tick did not advance')
+ buttons.clear()
+ return state()
+walk=movement_tick((4,))
+dash=movement_tick((4,8))
+assert before[4]==walk[4]==1000, (before,walk)
+assert walk[1]-dash[1]>before[1]-walk[1]>0, (before,walk,dash)
+assert dash[4]<walk[4], (walk,dash)
+print('Cross decision, Circle cancel/sprint; native walk/dash distances and stamina',before[1]-walk[1],walk[1]-dash[1],dash[4],flush=True)
+
 
 
 core.retro_unload_game();core.retro_deinit()

@@ -35,8 +35,8 @@ static unsigned buttons(void){
  PADTYPE *p=(PADTYPE*)pad[0];if(p->stat||(p->type!=4&&p->type!=5&&p->type!=7))return 0;unsigned b=(uint16_t)~p->btn;
  unsigned out=0;
  if(b&PAD_UP)out|=UP;if(b&PAD_DOWN)out|=DOWN;if(b&PAD_LEFT)out|=LEFT;if(b&PAD_RIGHT)out|=RIGHT;
- if(b&PAD_CIRCLE)out|=OK;if(b&PAD_CROSS)out|=BACK;if(b&PAD_SQUARE)out|=TOOLS;if(b&PAD_SELECT)out|=MAP;
- if(b&PAD_R1)out|=RUN;if(b&PAD_START)out|=PAUSE;if(b&PAD_L1)out|=STRAFE_L;if(b&PAD_R2)out|=STRAFE_R;
+ if(b&PAD_CIRCLE)out|=BACK|RUN;if(b&PAD_CROSS)out|=OK;if(b&PAD_SQUARE)out|=TOOLS;if(b&PAD_SELECT)out|=MAP;
+ if(b&PAD_START)out|=PAUSE;if(b&PAD_L1)out|=STRAFE_L;if(b&PAD_R2)out|=STRAFE_R;
  if(p->type==5||p->type==7){if(p->ls_y<90)out|=UP;if(p->ls_y>166)out|=DOWN;if(p->ls_x<90)out|=STRAFE_L;if(p->ls_x>166)out|=STRAFE_R;if(p->rs_x<90)out|=LEFT;if(p->rs_x>166)out|=RIGHT;}
  return out;
 }
@@ -44,7 +44,7 @@ int main(void){
  render_init();boot_trace(0x00ffffff);sound_init();boot_trace(0x0000ffff);game_init(&game);memset(pad,0xff,sizeof(pad));InitPAD(pad[0],34,pad[1],34);StartPAD();ChangeClearPAD(0);
  boot_trace(0x00ff00ff);InitCARD(1);StartCARD();_bu_init();boot_trace(0x008080ff);read_card();boot_trace(0x0000ff80);
  for(;;){unsigned b=buttons();game_tick(&game,b,b&~prev);prev=b;
-  if(game.request_save){game.request_save=0;if(!write_card())game.dialog="にっきちょうに きろくした。\nカードには かきこめなかった。";}
+  if(game.request_save){game.request_save=0;if(!write_card())game.dialog="日記帳に記録した。\nカードには書き込めなかった。";}
   sound_tick(&game);render_frame(&game);
  }
  return 0;

@@ -16,7 +16,7 @@ static Frame frames[2];
 static Frame *frame;
 static uint8_t *p;
 static int active;
-static uint16_t texpage,texclut[16],fontpage,fontclut;
+static uint16_t texpage,texclut[16],fontpages[10],fontclut;
 static uint16_t texbuf[256*64];
 static uint16_t fontbuf[256*64];
 static int cx,cz,ss,cc;
@@ -39,7 +39,7 @@ static int glyph(unsigned u){int a=0,b=font_count-1;while(a<=b){int m=(a+b)/2;if
 static void text(int x,int y,int max,const char *s,int r,int g,int b,int level){
  int start=x,rows=0;
  while(*s&&rows<5){unsigned u=rune(&s);if(u==10){x=start;y+=16;rows++;continue;}if(x+14>max){x=start;y+=16;rows++;if(rows>=5)break;}
- int index=glyph(u);if(index>=0&&u!=' '){int tx=(index&15)*16,ty=(index>>4)*16;POLY_FT4 *a=prim(level,sizeof(POLY_FT4));if(!a)return;setPolyFT4(a);setRGB0(a,r,g,b);a->tpage=fontpage;a->clut=fontclut;setUV4(a,tx,ty,tx+15,ty,tx,ty+15,tx+15,ty+15);setXY4(a,x,y,x+16,y,x,y+16,x+16,y+16);}
+ int index=glyph(u);if(index>=0&&index<2560&&u!=' '){int tx=(index&15)*16,ty=((index&255)>>4)*16;POLY_FT4 *a=prim(level,sizeof(POLY_FT4));if(!a)return;setPolyFT4(a);setRGB0(a,r,g,b);a->tpage=fontpages[index>>8];a->clut=fontclut;setUV4(a,tx,ty,tx+15,ty,tx,ty+15,tx+15,ty+15);setXY4(a,x,y,x+16,y,x,y+16,x+16,y+16);}
  x+=u<128?9:15;}
 }
 static V transform(int x,int y,int z,int u,int v){int a=x-cx,b=z-cz;return (V){(a*cc+b*ss)>>12,y-415,(a*ss-b*cc)>>12,u,v};}
@@ -228,7 +228,7 @@ void render_init(void){
  PutDispEnv(&frames[0].disp);PutDrawEnv(&frames[0].draw);SetDispMask(1);
  #endif
  boot_trace(0x000000ff);
- texpage=getTPage(0,0,320,0);fontpage=getTPage(0,0,896,0);
+ texpage=getTPage(0,0,320,0);
  memset(texbuf,0,sizeof(texbuf));
  for(int i=0;i<16;i++){
   const uint8_t *b=material_texels[i];int xx=(i&3)*16,yy=(i>>2)*64;for(int y=0;y<64;y++)for(int x=0;x<16;x++)texbuf[(yy+y)*64+xx+x]=b[y*32+x*2]|(b[y*32+x*2+1]<<8);
@@ -237,9 +237,16 @@ void render_init(void){
  boot_trace(0x000080ff);
  RECT tr={320,0,64,256};LoadImage(&tr,(uint32_t*)texbuf);DrawSync(0);
  boot_trace(0x00ffff00);
- memset(fontbuf,0,sizeof(fontbuf));for(int i=0;i<font_count&&i<256;i++){int xx=(i&15)*4,yy=(i>>4)*16;
-  for(int y=0;y<16;y++)for(int x=0;x<16;x++)if(font_bitmap[i][y*2+x/8]&(0x80>>(x&7)))fontbuf[(yy+y)*64+xx+x/4]|=1<<((x&3)*4);}
- RECT f={896,0,64,256};LoadImage(&f,(uint32_t*)fontbuf);DrawSync(0);
+ int pages=(font_count+255)/256;
+ if(pages>10)pages=10;
+ for(int page=0;page<pages;page++){
+  memset(fontbuf,0,sizeof(fontbuf));
+  for(int i=0;i<256&&page*256+i<font_count;i++){int xx=(i&15)*4,yy=(i>>4)*16;
+   for(int y=0;y<16;y++)for(int x=0;x<16;x++)if(font_bitmap[page*256+i][y*2+x/8]&(0x80>>(x&7)))fontbuf[(yy+y)*64+xx+x/4]|=1<<((x&3)*4);
+  }
+  int fx=384+64*page;RECT f={(short)fx,0,64,256};
+  fontpages[page]=getTPage(0,0,fx,0);LoadImage(&f,(uint32_t*)fontbuf);DrawSync(0);
+ }
  boot_trace(0x00ff0000);
  static uint16_t fc[16]={0,0x7fff};RECT fc_r={896,256,16,1};LoadImage(&fc_r,(uint32_t*)fc);DrawSync(0);fontclut=getClut(896,256);
  active=0;SetDispMask(1);
@@ -247,31 +254,31 @@ void render_init(void){
 void render_frame(const Game *g){
  frame=&frames[active];p=(uint8_t*)frame->pk;ClearOTagR(frame->ot,OT);
  if(g->mode==TITLE){text(82,52,315,"黄泉津宿り",128,120,102,0);text(108,78,310,"PlayStation",110,98,85,0);
-  const char *l[]={"はじめから","つづきから"};list(l,2,g->cursor);if(!g->saved)text(165,183,313,"きろくなし",75,75,75,0);rect(0,0,320,240,15,8,8,10);}
+  const char *l[]={"初めから","続きから"};list(l,2,g->cursor);if(!g->saved)text(165,183,313,"記録なし",75,75,75,0);rect(0,0,320,240,15,8,8,10);}
  else if(g->mode==MAPVIEW)mapview(g);
- else if(g->mode==CAUGHT){image(80,8,160,146,GHOST,128,1);panel(g->alert?"あくりょうに つかまった。":"あくりょうに つかまった。\n○：きろくから やりなおす",-1);}
- else if(g->mode==CLEAR){text(24,70,315,"おくりびが ともる。\nめを とじて、ひといき。\nひらくと、あさの ひかり。\nおわり",128,123,105,0);rect(0,0,320,240,60,39,25,10);}
+ else if(g->mode==CAUGHT){image(80,8,160,146,GHOST,128,1);panel(g->alert?"悪霊に捕まった。":"悪霊に捕まった。\n×：記録からやり直す",-1);}
+ else if(g->mode==CLEAR){text(24,70,315,"送り火が灯る。\n目を閉じて、ひと息。\n開くと、朝の光。\n終わり",128,123,105,0);rect(0,0,320,240,60,39,25,10);}
  else{
    render_world(g);
    if(g->hidden){rect(0,0,140,158,15,10,8,4);rect(180,0,140,158,15,10,8,4);}
-   text(8,4,120,"たいりょく",128,128,128,0);rect(73,6,g->stamina*76/1000,8,180,164,127,0);rect(73,6,76,8,25,19,18,2);
-   static const char *dirs[]={"きた","ひがし","みなみ","にし"};
+   text(8,4,120,"体力",128,128,128,0);rect(44,6,g->stamina*76/1000,8,180,164,127,0);rect(44,6,76,8,25,19,18,2);
+   static const char *dirs[]={"北","東","南","西"};
    text(255,4,319,dirs[((g->angle+32)&255)/64],128,128,128,0);
    int mask=game_crystal(g);for(int i=0;i<4;i++)rect(286+(i&1)*12,126+(i>>1)*12,10,10,mask&(1<<i)?160:22,mask&(1<<i)?230:31,mask&(1<<i)?245:37,0);
    rect(282,122,30,30,75,80,82,2);
-   if(g->alert)text(100,104,314,"あくりょうに みつかった！",128,65,65,0);
-   if(g->noise)text(8,138,280,"ものおとを たてた！",128,94,55,0);
+   if(g->alert)text(100,104,314,"悪霊に見つかった！",128,65,65,0);
+   if(g->noise)text(8,138,280,"物音を立てた！",128,94,55,0);
    switch(g->mode){
     case INTRO:panel(intro[g->intro],g->intro?HOST:-1);break;
     case DIALOG:panel(g->dialog?g->dialog:"",g->portrait);break;
-    case COMMAND:{const char *l[]={"しらべる","どうぐ"};list(l,2,g->cursor);break;}
+    case COMMAND:{const char *l[]={"調べる","道具"};list(l,2,g->cursor);break;}
     case INSPECT:{const char *l[4];int n=game_target_count(g);for(int i=0;i<n;i++)l[i]=game_target_label(g,i);list(l,n,g->cursor);break;}
     case INVENTORY:{int it[22];const char*l[22];int n=game_items(g,it);for(int i=0;i<n;i++)l[i]=tool_labels[it[i]];list(l,n,g->cursor);break;}
-    case USE_TARGET:{const char*l[5];int n=game_target_count(g);for(int i=0;i<n;i++)l[i]=game_target_label(g,i);l[n]="とびら";list(l,n+1,g->cursor);break;}
+    case USE_TARGET:{const char*l[5];int n=game_target_count(g);for(int i=0;i<n;i++)l[i]=game_target_label(g,i);l[n]="扉";list(l,n+1,g->cursor);break;}
     case CHOICE:{const char*l[4];int n=game_choice_count(g);for(int i=0;i<n;i++)l[i]=game_choice_label(g,i);list(l,n,g->cursor);break;}
-    case HIDDEN:panel("おしいれに かくれている。\n○で でる。",-1);break;
-    case PAUSED:panel("ポーズ\nSTART：もどる",-1);break;
-    default:text(12,166,312,cells[g->cell].name,128,128,128,0);text(12,186,312,"○：しらべる／とびら",105,105,98,0);text(12,210,312,"□：どうぐ　SELECT：ちず",110,110,105,0);rect(6,160,308,75,22,19,18,2);rect(4,158,312,79,154,134,102,3);break;
+    case HIDDEN:panel("押入れに隠れている。\n×で出る。",-1);break;
+    case PAUSED:panel("ポーズ\nSTART：戻る",-1);break;
+    default:text(12,166,312,cells[g->cell].name,128,128,128,0);text(12,186,312,"×：調べる／扉　○：ダッシュ",105,105,98,0);text(12,210,312,"□：道具　SELECT：地図",110,110,105,0);rect(6,160,308,75,22,19,18,2);rect(4,158,312,79,154,134,102,3);break;
    }
  }
  DrawSync(0);VSync(2);PutDispEnv(&frames[active^1].disp);DrawOTagEnv(&frame->ot[OT-1],&frame->draw);active^=1;
