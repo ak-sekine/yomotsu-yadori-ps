@@ -81,6 +81,16 @@ core.retro_get_memory_data.argtypes=[C.c_uint];core.retro_get_memory_data.restyp
 def state():
  ram=core.retro_get_memory_data(2)
  return struct.unpack('<16i',C.string_at(ram+addr+376,64))
+def measure(label, rotate=False):
+ start=state()[15]; gaps=[]; last=start; span=0
+ if rotate: buttons.add(7)
+ for _ in range(240):
+  run(1); now=state()[15]; span+=1
+  if now!=last:
+   if last!=start:gaps.append(span)
+   last=now;span=0
+ if rotate: buttons.clear();run(6)
+ print("PERF",label,"updates",last-start,"over 240 VBlanks","max gap",max(gaps,default=0),flush=True)
 def turn_to(angle):
  for _ in range(120):
   cur=state()[3];diff=(angle-cur+128)%256-128
@@ -121,6 +131,13 @@ if '--rotation' in sys.argv[4:]:
 turn_to(64);walk_until(lambda s:s[2]==83 and abs(s[0])<=65)
 turn_to(0);walk_until(lambda s:s[2]==82 and s[1]<-1900);tap(0);run(12)
 assert state()[2]==318, state();shot('guest_wing')
+if '--performance' in sys.argv[4:]:
+ measure('guest_wing');measure('guest_rotation',True)
+ core.retro_reset();run(220);tap(0);run(20)
+ for i in range(6):tap(0)
+ run(20);assert state()[6]==2 and state()[2]==80
+ measure('starting_room');measure('starting_room_rotation',True)
+ core.retro_unload_game();core.retro_deinit();sys.exit(0)
 tap(2,12);run(12);shot('guest_map');assert state()[6]==9
 # Optional live HUD regression: walk toward the actual patrol, then check
 # that a light-coloured marker appears in the native circular crystal.

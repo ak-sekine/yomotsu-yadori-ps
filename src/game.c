@@ -17,7 +17,32 @@ static void use(Game *g,int t){g->progress.inventory&=~BIT(t);}
 static int centerx(int cell){return cells[cell].x*CELL_SIZE;}
 static int centerz(int cell){return cells[cell].z*CELL_SIZE;}
 static int floorcell(int x){return x>=-CELL_HALF?(x+CELL_HALF)/CELL_SIZE:-((-x+CELL_HALF-1)/CELL_SIZE);}
-int game_cell_at(int x,int z,int region){int cx=floorcell(x),cz=floorcell(z);for(int i=0;i<CELL_COUNT;i++)if(cells[i].region==region&&cells[i].x==cx&&cells[i].z==cz)return i;return -1;}
+/* Static map: one compact coordinate index replaces repeated full-map
+ * scans in collision and each sample of ghost line of sight. */
+#define CELL_HASH_SIZE 1024
+static uint16_t cell_hash[CELL_HASH_SIZE];
+static int cell_hash_ready;
+static unsigned cell_slot(int x,int z,int r){
+ return ((unsigned)x*73856093u^(unsigned)z*19349663u^(unsigned)r*83492791u)&(CELL_HASH_SIZE-1);
+}
+static void index_cells(void){
+ for(int i=0;i<CELL_COUNT;i++){
+  unsigned h=cell_slot(cells[i].x,cells[i].z,cells[i].region);
+  while(cell_hash[h])h=(h+1)&(CELL_HASH_SIZE-1);
+  cell_hash[h]=i+1;
+ }
+ cell_hash_ready=1;
+}
+int game_cell_at(int x,int z,int region){
+ if(!cell_hash_ready)index_cells();
+ int cx=floorcell(x),cz=floorcell(z);unsigned h=cell_slot(cx,cz,region);
+ while(cell_hash[h]){
+  int i=cell_hash[h]-1;
+  if(cells[i].region==region&&cells[i].x==cx&&cells[i].z==cz)return i;
+  h=(h+1)&(CELL_HASH_SIZE-1);
+ }
+ return -1;
+}
 int game_locked(const Game *g,int c){if(c<0)return 1; if(c==98&&!flag(g,ALTAR))return 1;for(int i=0;i<8;i++)if(locked[i]==c)return !g->progress.unlock[i];return 0;}
 static int locked_index(int c){for(int i=0;i<8;i++)if(locked[i]==c)return i;return -1;}
 int game_edge_open(const Game *g,int c,int d){int n=cells[c].next[d];if(n<0)return 0;if(game_locked(g,n))return 0;if(cells[c].wall[d]==0)return 1;return !!(g->door_open[c]&(1<<d));}
@@ -40,7 +65,7 @@ int game_inside_space(int c,int x,int z,int radius){
  }
  return 0;
 }
-int game_target_pose(int c,int t,ObjectPose *p){
+static int compute_target_pose(int c,int t,ObjectPose *p){
  if(c<0||cells[c].target<0||t<0||t>=4)return 0;
  const char *art=targets[cells[c].target+t].art;int k=OBJ_BOX;
  if(strstr(art,"closet"))k=OBJ_CLOSET;else if(strstr(art,"shoji"))k=OBJ_SHOJI;
@@ -84,6 +109,16 @@ int game_target_pose(int c,int t,ObjectPose *p){
  default:p->wx=140;p->wz=110;p->height=220;break;
  }
  return 1;
+}
+/* Furniture is immutable. Classify artwork and calculate its pose once,
+ * then reuse the same coordinates for rendering, collision and selection. */
+static ObjectPose target_poses[ROOM_COUNT*4];
+static uint8_t pose_ready[ROOM_COUNT*4];
+int game_target_pose(int c,int t,ObjectPose *p){
+ if(c<0||cells[c].target<0||t<0||t>=4)return 0;
+ int i=cells[c].target+t;
+ if(!pose_ready[i]){if(!compute_target_pose(c,t,&target_poses[i]))return 0;pose_ready[i]=1;}
+ *p=target_poses[i];return 1;
 }
 static int ray_box(const Game *g,int x,int y,int z,int wx,int hy,int wz){
  int ps=turn_sin[g->pitch&255],pc=turn_sin[(g->pitch+64)&255];

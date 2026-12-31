@@ -17,6 +17,10 @@ static void gate(int from,int d){at(from);g.angle=d*64;g.x+=(d==1?100:d==3?-100:
 int main(void){
  int seen[5]={0},rooms[5]={0};for(int i=0;i<CELL_COUNT;i++){
   const Cell *c=&cells[i];seen[c->region]++;rooms[c->region]+=c->room;
+  // Corner samples exercise signed floor division and hash collisions.
+  for(int dz=-CELL_HALF;dz<CELL_HALF;dz+=CELL_SIZE-1)
+   for(int dx=-CELL_HALF;dx<CELL_HALF;dx+=CELL_SIZE-1)
+    assert(game_cell_at(c->x*CELL_SIZE+dx,c->z*CELL_SIZE+dz,c->region)==i);
   for(int d=0;d<4;d++){int n=c->next[d];if(n>=0){assert(cells[n].next[opp(d)]==i);assert(cells[n].region==c->region);assert(cells[n].wall[opp(d)]==c->wall[d]);}}
  }
  printf("cells %d/%d/%d/%d/%d; rooms %d/%d/%d/%d/%d\n",seen[0],seen[1],seen[2],seen[3],seen[4],rooms[0],rooms[1],rooms[2],rooms[3],rooms[4]);

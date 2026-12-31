@@ -123,7 +123,7 @@ static int clip_plane(const V *src,int count,V *dest,int plane){
    // Compute t in camera space. Shared edges use a canonical direction
    // to prevent integer rounding from opening seams.
    if(da<0){V tmp=a;a=b;b=tmp;int d=da;da=db;db=d;}
-   int t=(int)((int64_t)da*4096/(da-db));
+   int t=da<=524287?(da*4096)/(da-db):(int)((int64_t)da*4096/(da-db));
    dest[n++]=interpolate(a,b,t,4096);
   }
  }
@@ -134,12 +134,25 @@ static S project(V p){
  return (S){clamp(160+p.x*120/z,0,W-1),clamp(81-p.y*120/z,0,159),p.u,p.v};
 }
 static void polygon(const V *vertices,int mat,int light){
- V pts[2][12];memcpy(pts[0],vertices,4*sizeof(V));int n=4,buf=0;
- for(int i=0;i<6;i++){
-  n=clip_plane(pts[buf],n,pts[buf^1],i);if(n<3)return;buf^=1;
+ /* Convex quads entirely inside a clip plane need no clipping there.
+  * Reject off-screen sub-quads before copying or projecting anything. */
+ unsigned clip=0;
+ for(int plane=0;plane<6;plane++){
+  int outside=0;
+  for(int i=0;i<4;i++)outside+=plane_distance(vertices[i],plane)<0;
+  if(outside==4)return;
+  if(outside)clip|=1u<<plane;
+ }
+ V pts[2][12];int n=4,buf=0;const V *visible=vertices;
+ if(clip){
+  memcpy(pts[0],vertices,4*sizeof(V));
+  for(int i=0;i<6;i++)if(clip&(1u<<i)){
+   n=clip_plane(pts[buf],n,pts[buf^1],i);if(n<3)return;buf^=1;
+  }
+  visible=pts[buf];
  }
  S p0[12];int sum=0;
- for(int i=0;i<n;i++){p0[i]=project(pts[buf][i]);sum+=pts[buf][i].z;}
+ for(int i=0;i<n;i++){p0[i]=project(visible[i]);sum+=visible[i].z;}
  int depth=clamp(12+sum/n/16,12,OT-1);
  if(polycount>=2100)return;
  if(n==4){
@@ -157,9 +170,14 @@ static void polygon(const V *vertices,int mat,int light){
    setXY3(q,a0.x,a0.y,a1.x,a1.y,a2.x,a2.y);setUV3(q,a0.u>>8,a0.v>>8,a1.u>>8,a1.v>>8,a2.u>>8,a2.v>>8);
  }
 }
-static V gridpoint(const V *q,int x,int y,int d){
- V a=interpolate(q[0],q[1],x,d),b=interpolate(q[3],q[2],x,d);
- return interpolate(a,b,y,d);
+static inline int power_div(int a,int shift){return (a+(a<0?((1<<shift)-1):0))>>shift;}
+static V gridlerp(V a,V b,int t,int shift){
+ return (V){a.x+power_div((b.x-a.x)*t,shift),a.y+power_div((b.y-a.y)*t,shift),a.z+power_div((b.z-a.z)*t,shift),
+            a.u+power_div((b.u-a.u)*t,shift),a.v+power_div((b.v-a.v)*t,shift)};
+}
+static V gridpoint(const V *q,int x,int y,int shift){
+ V a=gridlerp(q[0],q[1],x,shift),b=gridlerp(q[3],q[2],x,shift);
+ return gridlerp(a,b,y,shift);
 }
 static void quad(int x0,int y0,int z0,int x1,int y1,int z1,int x2,int y2,int z2,int x3,int y3,int z3,int mat,int shade){
  int u=(mat&3)*64*256,v=(mat>>2)*64*256,k=63*256;
@@ -179,7 +197,7 @@ static void quad(int x0,int y0,int z0,int x1,int y1,int z1,int x2,int y2,int z2,
  if(hi-lo>240&&lo<700)n=4;
  if(n==1){polygon(src,mat,light);return;}
  V grid[5][5];
- for(int y=0;y<=n;y++)for(int x=0;x<=n;x++)grid[y][x]=gridpoint(src,x,y,n);
+ for(int y=0;y<=n;y++)for(int x=0;x<=n;x++)grid[y][x]=gridpoint(src,x,y,n==2?1:2);
  for(int y=0;y<n;y++)for(int x=0;x<n;x++){
   V sub[4]={grid[y][x],grid[y][x+1],grid[y+1][x+1],grid[y+1][x]};
   polygon(sub,mat,light);
@@ -233,11 +251,12 @@ static void cell_geometry(const Game *g,int i,int x,int z){
 }
 static void box(int x,int y,int z,int wx,int hy,int wz,int mat,int front){
  int a=x-wx,b=x+wx,c=z-wz,d=z+wz,t=y+hy;
- quad(a,y,c,b,y,c,b,t,c,a,t,c,front,110);
- quad(b,y,c,b,y,d,b,t,d,b,t,c,mat,85);
- quad(b,y,d,a,y,d,a,t,d,b,t,d,mat,95);
- quad(a,y,d,a,y,c,a,t,c,a,t,d,mat,84);
- quad(a,t,c,b,t,c,b,t,d,a,t,d,mat,96);
+ int inside=cx>=a&&cx<=b&&cz>=c&&cz<=d&&EYE_HEIGHT>=y&&EYE_HEIGHT<=t;
+ if(inside||cz<=c)quad(a,y,c,b,y,c,b,t,c,a,t,c,front,110);
+ if(inside||cx>=b)quad(b,y,c,b,y,d,b,t,d,b,t,c,mat,85);
+ if(inside||cz>=d)quad(b,y,d,a,y,d,a,t,d,b,t,d,mat,95);
+ if(inside||cx<=a)quad(a,y,d,a,y,c,a,t,c,a,t,d,mat,84);
+ if(inside||EYE_HEIGHT>=t)quad(a,t,c,b,t,c,b,t,d,a,t,d,mat,96);
 }
 static void cylinder(int x,int y,int z,int radius,int h,int mat){
  static const int cx8[]={256,181,0,-181,-256,-181,0,181},cz8[]={0,181,256,181,0,-181,-256,-181};
@@ -278,10 +297,28 @@ static void draw_object(int cell,int t,const ObjectPose *p){
  default:box(x,0,z,wx,h,wz,WOOD,DESK);break;
  }
 }
+/* A closed door/wall occludes the entire room behind it. Only cells
+ * connected through open passages can be visible. Preserve draw order. */
+static uint8_t visible_cells[CELL_COUNT];
+static void connected_cells(const Game *g){
+ int16_t queue[CELL_COUNT];int head=0,tail=0;
+ memset(visible_cells,0,sizeof(visible_cells));
+ queue[tail++]=g->cell;visible_cells[g->cell]=1;
+ while(head<tail){
+  int i=queue[head++];
+  for(int d=0;d<4;d++){
+   int n=cells[i].next[d];
+   if(n>=0&&!visible_cells[n]&&cells[n].region==g->region&&game_edge_open(g,i,d)){
+    visible_cells[n]=1;queue[tail++]=n;
+   }
+  }
+ }
+}
 static void render_world(const Game *g){
  cx=g->x;cz=g->z;ss=turn_sin[g->angle];cc=turn_sin[(g->angle+64)&255];ps=turn_sin[g->pitch&255];pc=turn_sin[(g->pitch+64)&255];polycount=0;
+ connected_cells(g);
  for(int i=0;i<CELL_COUNT;i++){
-   const Cell *c=&cells[i];if(c->region!=g->region)continue;
+   const Cell *c=&cells[i];if(!visible_cells[i])continue;
    int x=c->x*CELL_SIZE,z=c->z*CELL_SIZE;if(abs(x-cx)>FAR+CELL_HALF||abs(z-cz)>FAR+CELL_HALF)continue;
    int forward=((x-cx)*ss-(z-cz)*cc)>>12,lateral=((x-cx)*cc+(z-cz)*ss)>>12;
    if(forward < -1300||abs(lateral)>forward+2300)continue;
@@ -294,6 +331,8 @@ static void render_world(const Game *g){
  }
  for(int i=0;i<g->ghosts_count;i++){const Ghost *e=&g->ghosts[i];
   if(g->hidden&&e->cell!=g->cell)continue;
+  int ax=e->x-cx,az=e->z-cz;if(abs(ax)>FAR+200||abs(az)>FAR+200)continue;
+  if(((ax*ss-az*cc)>>12)<-300)continue;
   if(!game_visible(g,g->x,g->z,e->x,e->z))continue;
   box(e->x,150,e->z,95,450,65,WOOD,GHOST);
   box(e->x,600,e->z,85,180,70,GHOST,GHOST);
