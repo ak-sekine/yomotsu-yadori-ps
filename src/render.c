@@ -19,7 +19,7 @@ static int active;
 static uint16_t texpage,texclut[16],fontpages[10],fontclut;
 static uint16_t texbuf[256*64];
 static uint16_t fontbuf[256*64];
-static int cx,cz,ss,cc;
+static int cx,cz,ss,cc,ps,pc;
 static int polycount;
 typedef struct {int x,y,z,u,v;} V;
 static void *prim(int bucket,unsigned size){
@@ -42,7 +42,7 @@ static void text(int x,int y,int max,const char *s,int r,int g,int b,int level){
  int index=glyph(u);if(index>=0&&index<2560&&u!=' '){int tx=(index&15)*16,ty=((index&255)>>4)*16;POLY_FT4 *a=prim(level,sizeof(POLY_FT4));if(!a)return;setPolyFT4(a);setRGB0(a,r,g,b);a->tpage=fontpages[index>>8];a->clut=fontclut;setUV4(a,tx,ty,tx+15,ty,tx,ty+15,tx+15,ty+15);setXY4(a,x,y,x+16,y,x,y+16,x+16,y+16);}
  x+=u<128?9:15;}
 }
-static V transform(int x,int y,int z,int u,int v){int a=x-cx,b=z-cz;return (V){(a*cc+b*ss)>>12,y-415,(a*ss-b*cc)>>12,u,v};}
+static V transform(int x,int y,int z,int u,int v){int a=x-cx,b=z-cz;int horiz=(a*ss-b*cc)>>12,vert=y-EYE_HEIGHT;return (V){(a*cc+b*ss)>>12,(vert*pc-horiz*ps)>>12,(vert*ps+horiz*pc)>>12,u,v};}
 static int clamp(int x,int a,int b){return x<a?a:x>b?b:x;}
 typedef struct {int x,y,u,v;} S;
 /* Clip in camera space, not on an already projected screen. UVs carry
@@ -133,13 +133,51 @@ static void quad(int x0,int y0,int z0,int x1,int y1,int z1,int x2,int y2,int z2,
   polygon(sub,mat,light);
  }
 }
-static void floorquad(int x,int z,int y,int mat,int shade){
- quad(x-512,y,z-512,x+512,y,z-512,x+512,y,z+512,x-512,y,z+512,mat,shade);
+static void floorrect(int x,int z,int wx,int wz,int y,int mat,int shade){
+ quad(x-wx,y,z-wz,x+wx,y,z-wz,x+wx,y,z+wz,x-wx,y,z+wz,mat,shade);
 }
-static void wallpart(int x,int z,int d,int left,int right,int bottom,int top,int mat,int shade){
- static const int dx[]={0,1,0,-1},dz[]={-1,0,1,0};
- int bx=x+dx[d]*512,bz=z+dz[d]*512,rx=dx[(d+1)&3],rz=dz[(d+1)&3];
+static const int vx4[]={0,1,0,-1},vz4[]={-1,0,1,0};
+static void wallpart(int x,int z,int d,int edge,int left,int right,int bottom,int top,int mat,int shade){
+ int bx=x+vx4[d]*edge,bz=z+vz4[d]*edge,rx=vx4[(d+1)&3],rz=vz4[(d+1)&3];
+ if((cx-bx)*vx4[d]+(cz-bz)*vz4[d]>0)return;
  quad(bx+rx*left,bottom,bz+rz*left,bx+rx*right,bottom,bz+rz*right,bx+rx*right,top,bz+rz*right,bx+rx*left,top,bz+rz*left,mat,shade);
+}
+static void wall_edge(const Game *g,int i,int x,int z,int d,int edge,int half){
+ const Cell *c=&cells[i];int kind=c->wall[d],sh=d&1?90:110;
+ if(!kind)return;
+ #define WALL(l,r,b,t,m) wallpart(x,z,d,edge,(l),(r),(b),(t),(m),sh)
+ if(kind==1||kind==6){
+  if(c->closet==d){WALL(-half,-360,0,800,WOOD);WALL(360,half,0,800,WOOD);WALL(-360,360,0,690,CLOSET);WALL(-360,360,690,800,WOOD);}
+  else if(kind==6){WALL(-half,half,0,230,WOOD);WALL(-half,-360,230,800,PLASTER);WALL(360,half,230,800,PLASTER);WALL(-360,360,230,650,SHOJI);WALL(-360,360,650,800,PLASTER);}
+  else{WALL(-half,half,0,230,WOOD);WALL(-half,half,230,800,PLASTER);}
+ }else{
+  WALL(-half,-DOOR_HALF,0,800,WOOD);WALL(DOOR_HALF,half,0,800,WOOD);
+  WALL(-DOOR_HALF,DOOR_HALF,700,800,PLASTER);
+  if(!game_edge_open(g,i,d))WALL(-DOOR_HALF,DOOR_HALF,0,700,kind==2?FUSUMA:DOOR);
+ }
+ #undef WALL
+}
+static void cell_geometry(const Game *g,int i,int x,int z){
+ const Cell *c=&cells[i];
+ if(c->room){
+  floorrect(x,z,CELL_HALF,CELL_HALF,0,TATAMI,110);floorrect(x,z,CELL_HALF,CELL_HALF,800,CEILING,79);
+  for(int d=0;d<4;d++)wall_edge(g,i,x,z,d,CELL_HALF,CELL_HALF);
+  return;
+ }
+ floorrect(x,z,HALL_HALF,HALL_HALF,0,FLOOR,110);floorrect(x,z,HALL_HALF,HALL_HALF,800,CEILING,79);
+ for(int d=0;d<4;d++){
+  if(!game_hall_arm(i,d)){wall_edge(g,i,x,z,d,HALL_HALF,HALL_HALF);continue;}
+  int middle=(HALL_HALF+CELL_HALF)/2,len=(CELL_HALF-HALL_HALF)/2;
+  int ax=x+vx4[d]*middle,az=z+vz4[d]*middle;
+  int wx=(d&1)?len:HALL_HALF,wz=(d&1)?HALL_HALF:len;
+  floorrect(ax,az,wx,wz,0,FLOOR,110);floorrect(ax,az,wx,wz,800,CEILING,79);
+  for(int j=1;j<=3;j+=2){
+   int s=(d+j)&3,shade=s&1?90:110;
+   wallpart(ax,az,s,HALL_HALF,-len,len,0,230,WOOD,shade);
+   wallpart(ax,az,s,HALL_HALF,-len,len,230,800,PLASTER,shade);
+  }
+  wall_edge(g,i,x,z,d,CELL_HALF,HALL_HALF);
+ }
 }
 static void box(int x,int y,int z,int wx,int hy,int wz,int mat,int front){
  int a=x-wx,b=x+wx,c=z-wz,d=z+wz,t=y+hy;
@@ -149,34 +187,57 @@ static void box(int x,int y,int z,int wx,int hy,int wz,int mat,int front){
  quad(a,y,d,a,y,c,a,t,c,a,t,d,mat,84);
  quad(a,t,c,b,t,c,b,t,d,a,t,d,mat,96);
 }
+static void cylinder(int x,int y,int z,int radius,int h,int mat){
+ static const int cx8[]={256,181,0,-181,-256,-181,0,181},cz8[]={0,181,256,181,0,-181,-256,-181};
+ for(int i=0;i<8;i++){int j=(i+1)&7,a=x+radius*cx8[i]/256,b=z+radius*cz8[i]/256,c=x+radius*cx8[j]/256,d=z+radius*cz8[j]/256;
+  quad(a,y,b,c,y,d,c,y+h,d,a,y+h,b,mat,100);
+ }
+ floorrect(x,z,radius*181/256,radius*181/256,y+h,mat,80);
+}
+static void draw_object(int cell,int t,const ObjectPose *p){
+ int x=p->x,z=p->z,y=p->y,wx=p->wx,wz=p->wz,h=p->height;
+ switch(p->kind){
+ case OBJ_CLOSET:return; // real wall fixture already drawn
+ case OBJ_SHOJI:
+  if(p->dir>=0&&cells[cell].wall[p->dir]==6)return;
+  box(x,y,z,wx,h,wz,SHOJI,SHOJI);break;
+ case OBJ_SCROLL:
+  box(x,y,z,wx,h,wz,PLASTER,PLASTER);
+  box(x,y,z,wx+6,18,wz+6,WOOD,WOOD);box(x,y+h-18,z,wx+6,18,wz+6,WOOD,WOOD);break;
+ case OBJ_DESK:
+  for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2)box(x+a*(wx-27),0,z+b*(wz-27),25,h-45,25,WOOD,WOOD);
+  box(x,h-45,z,wx,45,wz,WOOD,DESK);break;
+ case OBJ_SHELF:box(x,0,z,wx,h,wz,WOOD,SHELF);break;
+ case OBJ_PERSON:{
+  const char *art=targets[cells[cell].target+t].art;int mat=strstr(art,"host")?HOST:GUEST;
+  box(x,0,z,70,210,65,WOOD,WOOD);box(x,210,z,wx,310,wz,WOOD,mat);
+  box(x,520,z,75,150,70,mat,mat);break;}
+ case OBJ_CUP:
+  box(x,0,z,wx,110,wz,WOOD,WOOD);cylinder(x,110,z,52,115,PLASTER);break;
+ case OBJ_TRAY:
+  box(x,0,z,wx,100,wz,WOOD,WOOD);box(x,100,z,wx,22,wz,WOOD,DESK);break;
+ case OBJ_BUCKET:case OBJ_BASKET:cylinder(x,0,z,wx,h,WOOD);break;
+ case OBJ_JAR:cylinder(x,0,z,wx,h-70,JAR);cylinder(x,h-70,z,wx/2,70,JAR);break;
+ case OBJ_LANTERN:box(x,0,z,wx,h,wz,WOOD,LANTERN);break;
+ case OBJ_ALTAR:box(x,0,z,wx,h,wz,WOOD,SHELF);break;
+ case OBJ_BELLS:
+  box(x,0,z,wx,100,wz,WOOD,WOOD);cylinder(x-90,100,z,55,140,JAR);cylinder(x+72,100,z,86,235,JAR);break;
+ case OBJ_WIND:box(x,0,z,wx,h,wz,WOOD,SHOJI);break;
+ default:box(x,0,z,wx,h,wz,WOOD,DESK);break;
+ }
+}
 static void render_world(const Game *g){
- cx=g->x;cz=g->z;ss=turn_sin[g->angle];cc=turn_sin[(g->angle+64)&255];polycount=0;
+ cx=g->x;cz=g->z;ss=turn_sin[g->angle];cc=turn_sin[(g->angle+64)&255];ps=turn_sin[g->pitch&255];pc=turn_sin[(g->pitch+64)&255];polycount=0;
  for(int i=0;i<CELL_COUNT;i++){
    const Cell *c=&cells[i];if(c->region!=g->region)continue;
-   int x=c->x*1024,z=c->z*1024;if(abs(x-cx)>FAR||abs(z-cz)>FAR)continue;
+   int x=c->x*CELL_SIZE,z=c->z*CELL_SIZE;if(abs(x-cx)>FAR+CELL_HALF||abs(z-cz)>FAR+CELL_HALF)continue;
    int forward=((x-cx)*ss-(z-cz)*cc)>>12,lateral=((x-cx)*cc+(z-cz)*ss)>>12;
-   if(forward < -1000||abs(lateral)>forward+1700)continue;
-   floorquad(x,z,0,c->room?TATAMI:FLOOR,110);floorquad(x,z,800,CEILING,79);
-   for(int d=0;d<4;d++){
-      int kind=c->wall[d];if(!kind)continue;
-      // Draw only interior-facing walls. Open doors are a gap between jambs.
-      if((d==0&&cz<z-512)||(d==1&&cx>x+512)||(d==2&&cz>z+512)||(d==3&&cx<x-512))continue;
-      int sh=d&1?90:110;
-      if(kind==1||kind==6){
-        if(c->closet==d){wallpart(x,z,d,-512,-360,0,800,WOOD,sh);wallpart(x,z,d,360,512,0,800,WOOD,sh);wallpart(x,z,d,-360,360,0,690,CLOSET,sh);wallpart(x,z,d,-360,360,690,800,WOOD,sh);}
-        else if(kind==6){wallpart(x,z,d,-512,512,0,230,WOOD,sh);wallpart(x,z,d,-512,-340,230,800,PLASTER,sh);wallpart(x,z,d,340,512,230,800,PLASTER,sh);wallpart(x,z,d,-340,340,230,640,SHOJI,sh);wallpart(x,z,d,-340,340,640,800,PLASTER,sh);}
-        else {wallpart(x,z,d,-512,512,0,230,WOOD,sh);wallpart(x,z,d,-512,512,230,800,PLASTER,sh);}
-      }else{
-        wallpart(x,z,d,-512,-330,0,800,WOOD,sh);wallpart(x,z,d,330,512,0,800,WOOD,sh);wallpart(x,z,d,-330,330,700,800,PLASTER,sh);
-        if(!game_edge_open(g,i,d))wallpart(x,z,d,-330,330,0,700,kind==2?FUSUMA:DOOR,sh);
-      }
-   }
-   // A few world-space objects in room interiors, positioned away from doors.
-   if(c->room&&i==g->cell){
-     int d=0;for(int j=0;j<4;j++)if(c->next[j]>=0){d=j;break;}
-     int rx=(d==0?1:d==2?-1:0),rz=(d==1?1:d==3?-1:0);
-     box(x+rx*250,0,z+rz*250,115,160,115,WOOD,DESK);
-     if(c->guest)box(x-rx*250,0,z-rz*250,95,420,80,WOOD,i==81?HOST:GUEST);
+   if(forward < -1300||abs(lateral)>forward+2300)continue;
+   cell_geometry(g,i,x,z);
+   // Physical models are shared with gaze selection. Draw nearby rooms
+   // as well as the current one, so objects are visible through open doors.
+   if(c->room&&abs(x-cx)<3000&&abs(z-cz)<3000){
+    ObjectPose p;for(int t=0;t<4;t++)if(game_target_pose(i,t,&p))draw_object(i,t,&p);
    }
  }
  for(int i=0;i<g->ghosts_count;i++){const Ghost *e=&g->ghosts[i];
@@ -278,7 +339,11 @@ void render_frame(const Game *g){
     case CHOICE:{const char*l[4];int n=game_choice_count(g);for(int i=0;i<n;i++)l[i]=game_choice_label(g,i);list(l,n,g->cursor);break;}
     case HIDDEN:panel("押入れに隠れている。\n×で出る。",-1);break;
     case PAUSED:panel("ポーズ\nSTART：戻る",-1);break;
-    default:text(12,166,312,cells[g->cell].name,128,128,128,0);text(12,186,312,"×：調べる／扉　○：ダッシュ",105,105,98,0);text(12,210,312,"□：道具　SELECT：地図",110,110,105,0);rect(6,160,308,75,22,19,18,2);rect(4,158,312,79,154,134,102,3);break;
+    default:{int f=game_focus(g);
+   rect(157,81,7,1,f>=0?235:130,f>=0?215:130,f>=0?140:130,0);
+   rect(160,78,1,7,f>=0?235:130,f>=0?215:130,f>=0?140:130,0);
+   text(12,166,312,cells[g->cell].name,128,128,128,0);
+   if(f>=0){text(12,186,312,"×：",128,128,128,0);text(42,186,312,game_focus_label(g,f),128,128,128,0);}else text(12,186,312,"×：調べる　○：ダッシュ",105,105,98,0);text(12,210,312,"□：道具　SELECT：地図",110,110,105,0);rect(6,160,308,75,22,19,18,2);rect(4,158,312,79,154,134,102,3);break;}
    }
  }
  DrawSync(0);VSync(2);PutDispEnv(&frames[active^1].disp);DrawOTagEnv(&frame->ot[OT-1],&frame->draw);active^=1;

@@ -52,13 +52,16 @@ def batch(p,n):
 @polltype
 def poll():pass
 @inputtype
-def inp(port,dev,index,key):return int(port==0 and dev==1 and key in buttons)
+def inp(port,dev,index,key):
+ if port==0 and dev==5:return axes.get((index,key),0)
+ return int(port==0 and dev==1 and key in buttons)
+axes={}
 for name,cb in [('environment',env),('video_refresh',video),('audio_sample',audio),('audio_sample_batch',batch),('input_poll',poll),('input_state',inp)]:
  getattr(core,'retro_set_'+name)(cb)
 core.retro_init()
 core.retro_load_game.argtypes=[C.POINTER(Info)];core.retro_load_game.restype=C.c_bool
 assert core.retro_load_game(C.byref(Info(os.fsencode(rom),None,0,None))),"couldn't load disc"
-core.retro_set_controller_port_device(0,1)
+core.retro_set_controller_port_device(0,517 if "--analog" in sys.argv[4:] else 1)
 def run(n):
  for _ in range(n):core.retro_run()
 def tap(key,n=4):buttons.add(key);run(n);buttons.clear();run(6)
@@ -97,13 +100,17 @@ tap(0);run(20);assert state()[6]==1;wake=shot('opening');assert title!=wake
 for i in range(6):tap(0)
 run(20);assert state()[6]==2 and state()[2]==80;room=shot('starting_room');assert room!=wake
 # Save via the actual diary menu and inspect the emulated memory card.
-for _ in range(4):tap(0)
-run(30);save=shot('diary');print('diary state',state()[6],flush=True)
+# Starting room desk is in front, slightly below eye height.
+buttons.add(13);run(10);buttons.clear();run(8)
+shot('desk_focus')
+tap(0);assert state()[6]==8,state()
+tap(0);run(30);save=shot('diary');print('diary state',state()[6],flush=True)
 tap(8);run(6);assert state()[6]==2
+buttons.add(12);run(10);buttons.clear();run(8)
 turn_to(192);turned=shot('turn');assert room!=turned,"turn did not produce a new view"
 tap(2);run(10);assert state()[6]==9;mapview=shot('map');assert mapview!=turned
 tap(8);run(6);assert state()[6]==2
-turn_to(0);walk_until(lambda s:s[1]<850);tap(0);assert state()[6]==2
+turn_to(0);walk_until(lambda s:s[1]<1300);tap(0);assert state()[6]==2
 walk_until(lambda s:s[2]==85 and abs(s[1])<=65);shot('hub_corridor')
 # Optional visual regression sweep at the old-wing entrance, where oblique
 # fusuma handles were stretched and black wedges appeared along the screen edge.
@@ -112,7 +119,7 @@ if '--rotation' in sys.argv[4:]:
   turn_to(angle);shot('old_wing_angle_'+str(angle))
 
 turn_to(64);walk_until(lambda s:s[2]==83 and abs(s[0])<=65)
-turn_to(0);walk_until(lambda s:s[2]==82 and s[1]<-1200);tap(0);run(12)
+turn_to(0);walk_until(lambda s:s[2]==82 and s[1]<-1900);tap(0);run(12)
 assert state()[2]==318, state();shot('guest_wing')
 tap(2);run(12);shot('guest_map');assert state()[6]==9
 print('native movement, actual room doorway, hub portal, map and audio peak',audio_peak,flush=True)
@@ -127,9 +134,14 @@ print('saved flag after emulated reset',saved,flush=True)
 assert saved==1,'memory card diary survives an emulated reset'
 tap(5);tap(0);run(12);assert state()[6]==2 and state()[2]==80,'Continue returns to the saved room'
 # Cross starts/decides; Circle cancels menus and sprints in exploration.
-tap(0);assert state()[6]==3
-tap(8);assert state()[6]==2
-turn_to(0);before=state()
+tap(1,12);assert state()[6]==5,state()
+tap(8,12);assert state()[6]==2,state()
+turn_to(0)
+def doorway_open():return bool(C.string_at(core.retro_get_memory_data(2)+addr+52+80,1)[0]&1)
+assert not doorway_open()
+tap(0,12);assert doorway_open();shot("door_open")
+tap(0,12);assert not doorway_open();shot("door_closed")
+before=state()
 def movement_tick(keys):
  old=state()[15];buttons.update(keys)
  for _ in range(20):
@@ -144,6 +156,14 @@ assert before[4]==walk[4]==1000, (before,walk)
 assert walk[1]-dash[1]>before[1]-walk[1]>0, (before,walk,dash)
 assert dash[4]<walk[4], (walk,dash)
 print('Cross decision, Circle cancel/sprint; native walk/dash distances and stamina',before[1]-walk[1],walk[1]-dash[1],dash[4],flush=True)
+if "--analog" in sys.argv[4:]:
+ before=state();axes[(1,0)]=20000;run(12);axes.clear();run(10);after=state()
+ assert after[3]!=before[3],(before,after)
+ before_image=shot("analog_view");axes[(1,1)]=20000;run(12);axes.clear();run(10)
+ assert shot("analog_look_down")!=before_image
+ before=state();axes[(0,0)]=16000;run(12);axes.clear();run(10);after=state()
+ assert after[:2]!=before[:2] and after[3]==before[3],(before,after)
+ print("DualShock analog right yaw/pitch and left strafe verified",flush=True)
 
 
 

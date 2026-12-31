@@ -28,6 +28,16 @@ int main(void){
  at(80);g.angle=0;wz=g.z;game_tick(&g,UP|RUN,UP|RUN);assert(wz-g.z>walk&&g.stamina==995);
  at(80);g.angle=0;g.stamina=0;wz=g.z;game_tick(&g,UP|RUN,UP|RUN);assert(wz-g.z==walk&&g.stamina==0);
  g.stamina=1000;
+ // A room entrance can be opened and closed from the same aimed position.
+ at(80);g.angle=0;g.pitch=0;int d0=game_focus(&g);assert(d0==4);
+ int adjoining=cells[80].next[0];assert(adjoining>=0&&!game_edge_open(&g,80,0));
+ game_tick(&g,OK,OK);assert(game_edge_open(&g,80,0)&&game_edge_open(&g,adjoining,2));
+ game_tick(&g,OK,OK);assert(!game_edge_open(&g,80,0)&&!game_edge_open(&g,adjoining,2));
+ // Initial desk is a real gaze target, and a narrower corridor is collidable.
+ g.angle=128;g.pitch=-8;assert(game_focus(&g)==0);
+ assert(game_inside_space(80,cells[80].x*CELL_SIZE+600,cells[80].z*CELL_SIZE,105));
+ assert(!game_inside_space(85,cells[85].x*CELL_SIZE+600,cells[85].z*CELL_SIZE+600,105));
+
  // Gates gated by items taken back to the safe hub.
  gate(84,1);assert(g.region==0);
  gate(82,0);assert(g.region==1);assert(g.ghosts_count==1);
