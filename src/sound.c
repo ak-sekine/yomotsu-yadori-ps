@@ -4,6 +4,10 @@
 #include <psxspu.h>
 #include <psxetc.h>
 #include <hwregs_c.h>
+
+/* Both aliases are valid on real PS1. Older interpreters dispatch SPU only through physical 0x1f80xxxx. */
+#undef IOBASE
+#define IOBASE 0x1f800000
 _Static_assert(sizeof(sfx_heart)%64==0, "heart SPU block alignment");
 _Static_assert(sizeof(sfx_step)%64==0, "step SPU block alignment");
 _Static_assert(sizeof(sfx_door)%64==0, "door SPU block alignment");
