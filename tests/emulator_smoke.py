@@ -121,7 +121,24 @@ if '--rotation' in sys.argv[4:]:
 turn_to(64);walk_until(lambda s:s[2]==83 and abs(s[0])<=65)
 turn_to(0);walk_until(lambda s:s[2]==82 and s[1]<-1900);tap(0);run(12)
 assert state()[2]==318, state();shot('guest_wing')
-tap(2);run(12);shot('guest_map');assert state()[6]==9
+tap(2,12);run(12);shot('guest_map');assert state()[6]==9
+# Optional live HUD regression: walk toward the actual patrol, then check
+# that a light-coloured marker appears in the native circular crystal.
+if '--hud' in sys.argv[4:]:
+ tap(8,12);run(12);assert state()[6]==2
+ route=[(0,27,0,-12288),(3,28,-1536,-12288),(3,29,-3072,-12288),(3,30,-4608,-12288),(0,32,-4608,-13824),(0,34,-4608,-15360),(0,36,-4608,-16896),(0,41,-4608,-18432),(0,106,-4608,-19968),(0,107,-4608,-21504),(0,113,-4608,-23040),(0,115,-4608,-24576),(0,117,-4608,-26112),(0,119,-4608,-27648)]
+ for d,c,tx,tz in route:
+  turn_to(d*64)
+  walk_until(lambda st:st[2]==c and (abs(st[0]-tx)<500 and abs(st[1]-tz)<250 if d%2==0 else abs(st[0]-tx)<250 and abs(st[1]-tz)<500),120)
+ for i in range(125):
+  run(1);buf,w,h,pitch,fmt=last
+  raw=b''.join(buf[y*pitch:y*pitch+w*(4 if fmt==1 else 2)] for y in range(h))
+  im=Image.frombytes('RGB',(w,h),raw,'raw','BGRX' if fmt==1 else 'BGR;16' if fmt==2 else 'BGR;15')
+  crop=im.crop((266,105,317,156))
+  bright=sum(1 for r,g,b in crop.getdata() if g>220 and b>200 and 100<r<170)
+  if bright>8:
+   shot('crystal_live_ghost');print('crystal dot pixels',bright,flush=True);break
+ else:raise AssertionError('no live ghost crystal mark')
 print('native movement, actual room doorway, hub portal, map and audio peak',audio_peak,flush=True)
 assert audio_peak>0
 core.retro_get_memory_size.argtypes=[C.c_uint];core.retro_get_memory_size.restype=C.c_size_t

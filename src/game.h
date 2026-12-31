@@ -24,7 +24,10 @@ int game_locked(const Game *g,int cell);
 int game_cell_at(int x,int z,int region);
 int game_nearest_door(const Game *g,int *dir);
 int game_items(const Game *g,int *items);
-int game_crystal(const Game *g);
+typedef struct {int x,y,radius,period,on;} CrystalMark;
+/* HUD offsets in pixels, relative to the centre of the compass/crystal. */
+void game_compass_point(int angle,int cardinal,int radius,int *x,int *y);
+int game_crystal_marks(const Game *g,CrystalMark marks[2]);
 int game_heart_distance(const Game *g);
 int game_target_count(const Game *g);
 const char *game_target_label(const Game *g,int idx);

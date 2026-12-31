@@ -29,6 +29,58 @@ static void *prim(int bucket,unsigned size){
 static void rect(int x,int y,int w,int h,int r,int g,int b,int level){
  TILE *a=prim(level,sizeof(TILE));if(!a)return;setTile(a);setXY0(a,x,y);setWH(a,w,h);setRGB0(a,r,g,b);
 }
+static void hud_tri(int x0,int y0,int x1,int y1,int x2,int y2,int r,int g,int b,int level){
+ POLY_F3 *a=prim(level,sizeof(POLY_F3));if(!a)return;
+ setPolyF3(a);setXY3(a,x0,y0,x1,y1,x2,y2);setRGB0(a,r,g,b);
+}
+static void hud_disk(int x,int y,int radius,int r,int g,int b,int level){
+ for(int a=0;a<256;a+=16){
+  int n=(a+16)&255;
+  int x0=x+((radius*turn_sin[a]+2048)>>12),y0=y-((radius*turn_sin[(a+64)&255]+2048)>>12);
+  int x1=x+((radius*turn_sin[n]+2048)>>12),y1=y-((radius*turn_sin[(n+64)&255]+2048)>>12);
+  hud_tri(x,y,x0,y0,x1,y1,r,g,b,level);
+ }
+}
+/* A small four-letter rotating compass rose; shapes are native GPU geometry,
+ * not an image added by the emulator. Labels rotate with the disc but stay upright. */
+static void tiny_cardinal(int x,int y,int cardinal,int r,int g,int b){
+ static const unsigned char rows[4][5]={{17,25,21,19,17},{31,16,30,16,31},{31,16,31,1,31},{17,17,21,21,10}};
+ for(int j=0;j<5;j++)for(int i=0;i<5;i++)if(rows[cardinal][j]&(16>>i))rect(x-2+i,y-2+j,1,1,r,g,b,0);
+}
+static void compass(const Game *g){
+ const int x=292,y=25;
+ int nx,ny,ex,ey;
+ game_compass_point(g->angle,0,12,&nx,&ny);
+ game_compass_point(g->angle,1,4,&ex,&ey);
+ /* Ordering table is last-in-first-out, so draw foreground first. */
+ rect(x-1,1,3,3,225,208,162,0);
+ hud_disk(x,y,2,222,213,190,0);
+ hud_tri(x+nx,y+ny,x+ex,y+ey,x-ex,y-ey,226,88,73,0);
+ hud_tri(x-nx,y-ny,x+ex,y+ey,x-ex,y-ey,186,185,171,0);
+ for(int i=0;i<4;i++){
+  int dx,dy;game_compass_point(g->angle,i,17,&dx,&dy);
+  tiny_cardinal(x+dx,y+dy,i,i==0?239:188,i==0?115:185,i==0?90:169);
+ }
+ hud_disk(x,y,20,22,23,25,0);
+ hud_disk(x,y,22,132,120,96,0);
+ hud_disk(x,y,23,39,39,37,0);
+}
+static void crystal(const Game *g){
+ const int x=291,y=130;
+ CrystalMark marks[2];int n=game_crystal_marks(g,marks);
+ for(int i=0;i<n;i++)if(marks[i].on){
+  /* The same luminous colour makes overlapping marks a visual OR. */
+  hud_disk(x+marks[i].x,y+marks[i].y,marks[i].radius,135,242,229,0);
+ }
+ rect(x-1,y-1,3,3,100,156,157,0);
+ rect(x-1,y-19,3,2,89,155,160,0);
+ rect(x-1,y+18,3,2,59,96,102,0);
+ rect(x-19,y-1,2,3,59,96,102,0);
+ rect(x+18,y-1,2,3,59,96,102,0);
+ hud_disk(x,y,22,15,36,43,0);
+ hud_disk(x,y,24,85,146,148,0);
+ hud_disk(x,y,25,45,56,59,0);
+}
 static void image(int x,int y,int w,int h,int mat,int bright,int level){
  POLY_FT4 *a=prim(level,sizeof(POLY_FT4));if(!a)return;setPolyFT4(a);setRGB0(a,bright,bright,bright);a->tpage=texpage;a->clut=texclut[mat];
  int u=(mat&3)*64,v=(mat>>2)*64;setUV4(a,u,v,u+63,v,u,v+63,u+63,v+63);
@@ -323,10 +375,8 @@ void render_frame(const Game *g){
    render_world(g);
    if(g->hidden){rect(0,0,140,158,15,10,8,4);rect(180,0,140,158,15,10,8,4);}
    text(8,4,120,"体力",128,128,128,0);rect(44,6,g->stamina*76/1000,8,180,164,127,0);rect(44,6,76,8,25,19,18,2);
-   static const char *dirs[]={"北","東","南","西"};
-   text(255,4,319,dirs[((g->angle+32)&255)/64],128,128,128,0);
-   int mask=game_crystal(g);for(int i=0;i<4;i++)rect(286+(i&1)*12,126+(i>>1)*12,10,10,mask&(1<<i)?160:22,mask&(1<<i)?230:31,mask&(1<<i)?245:37,0);
-   rect(282,122,30,30,75,80,82,2);
+   compass(g);
+   crystal(g);
    if(g->alert)text(100,104,314,"悪霊に見つかった！",128,65,65,0);
    if(g->noise)text(8,138,280,"物音を立てた！",128,94,55,0);
    switch(g->mode){

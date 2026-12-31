@@ -231,7 +231,7 @@ void game_inspect(Game *g,int t){if(cells[g->cell].target<0||t<0||t>3){message(g
 }
 int game_items(const Game *g,int *items){int n=0;for(int i=0;i<22;i++)if(has(g,i))items[n++]=i;return n;}
 void game_use(Game *g,int tool,int t){if(tool<0||tool>=22||!has(g,tool)){message(g,"道具がない。");return;}
- if(tool==20){message(g,"悪霊のいる方が光る。\n近いほど点滅が速い。");return;}
+ if(tool==20){message(g,"悪霊の方向に丸が光る。\n近いほど丸が大きく、\n点滅が速くなる。");return;}
  if(tool==21){message(g,"SELECTで今いる建物の\n地図が開く。");return;}
  if(t<0||cells[g->cell].target<0){int d,n=game_nearest_door(g,&d),k=locked_index(n);if(k>=0&&tool==16+(k%4)){g->progress.unlock[k]=1;open_edge(g,g->cell,d);g->door_event++;message(g,"部屋の鍵を開けた。");return;}message(g,"ここには使えない。");noise(g,0);return;}
  const Target *a=&targets[cells[g->cell].target+t];g->portrait=select_art(a->art);int act=a->action;
@@ -271,11 +271,43 @@ void game_choose(Game *g,int option){if(option==game_choice_count(g)-1){g->mode=
  case P_SAVE:game_checkpoint(g);g->request_save=1;message(g,"日記帳に記録した。");return;}
  if(f>=0)setflag(g,f);message(g,m);if(g->choice!=P_BELLS)noise(g,loud);
 }
-int game_crystal(const Game *g){int mask=0;for(int i=0;i<g->ghosts_count;i++){const Ghost *e=&g->ghosts[i];int a=e->x-g->x,b=e->z-g->z,d=sqdist(e->x,e->z,g->x,g->z);if(d>=320*320)continue;int range=1;while(range<9&&d>range*range*1024)range++;int rates[]={0,8,12,17,27,32,38,45,54,64};if((g->frame/rates[range])&1)continue;
- int f=(a*turn_sin[g->angle]-b*turn_sin[(g->angle+64)&255])>>12,r=(a*turn_sin[(g->angle+64)&255]+b*turn_sin[g->angle])>>12;
- if(abs_i(f)<abs_i(r)/3)f=0;if(abs_i(r)<abs_i(f)/3)r=0;
- if((f>=0&&r<=0)||e->cell==g->cell)mask|=1;if((f>=0&&r>=0)||e->cell==g->cell)mask|=2;if((f<=0&&r<=0)||e->cell==g->cell)mask|=4;if((f<=0&&r>=0)||e->cell==g->cell)mask|=8;
- }return mask;}
+/* Rotating compass and crystal share the same north-up world coordinates:
+ * angle 0 faces north (-z), 64 faces east (+x). HUD up is always forward. */
+static int round_div(int n,int d){return n<0?-((-n+d/2)/d):(n+d/2)/d;}
+void game_compass_point(int angle,int cardinal,int radius,int *x,int *y){
+ int a=(cardinal*64-angle)&255;
+ *x=round_div(radius*turn_sin[a],4096);
+ *y=-round_div(radius*turn_sin[(a+64)&255],4096);
+}
+static int root_u32(unsigned n){
+ unsigned r=0,b=1u<<30;
+ while(b>n)b>>=2;
+ while(b){if(n>=r+b){n-=r+b;r=(r>>1)+b;}else r>>=1;b>>=2;}
+ return (int)r;
+}
+int game_crystal_marks(const Game *g,CrystalMark marks[2]){
+ const int limit=10*CELL_SIZE,radial=15;
+ const int rates[10]={0,8,12,17,27,32,38,45,54,64};
+ int count=0,s=turn_sin[g->angle&255],c=turn_sin[(g->angle+64)&255];
+ for(int i=0;i<g->ghosts_count&&i<2;i++){
+  const Ghost *e=&g->ghosts[i];
+  int a=e->x-g->x,b=e->z-g->z;
+  if(abs_i(a)>=limit||abs_i(b)>=limit)continue;
+  unsigned d2=(unsigned)(a*a+b*b);if(d2>=(unsigned)(limit*limit))continue;
+  int distance=root_u32(d2),range=1;
+  while(range<9&&d2>(unsigned)(range*CELL_SIZE)*(range*CELL_SIZE))range++;
+  CrystalMark m={0,0,8-round_div(distance*6,limit),rates[range],0};
+  m.on=((g->frame/m.period)&1)==0;
+  if(distance){
+   int norm=distance+((unsigned)(distance*distance)<d2);
+   int denom=norm*4096;
+   m.x=round_div((a*c+b*s)*radial,denom);
+   m.y=-round_div((a*s-b*c)*radial,denom);
+  }
+  marks[count++]=m;
+ }
+ return count;
+}
 int game_heart_distance(const Game *g){int best=192*192+1;for(int i=0;i<g->ghosts_count;i++){int d=sqdist(g->ghosts[i].x,g->ghosts[i].z,g->x,g->z);if(d<best)best=d;}for(int i=1;i<=6;i++)if(best<=i*i*1024)return i;return 0;}
 static void cursor(Game *g,unsigned edge,int count){if(count<=0)return;if(edge&UP)g->cursor=(g->cursor+count-1)%count;if(edge&DOWN)g->cursor=(g->cursor+1)%count;}
 void game_tick(Game *g,unsigned held,unsigned edge){

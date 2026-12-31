@@ -17,6 +17,8 @@ jobs:
           /tmp/yom-test
           cc -O2 tests/test_targets.c src/game.c src/data.c -lm -o /tmp/yom-targets
           /tmp/yom-targets
+          cc -O2 tests/test_hud.c src/game.c src/data.c -o /tmp/yom-hud
+          /tmp/yom-hud
       - name: Install PSn00bSDK
         run: |
           curl -fsSL --retry 3 https://github.com/Lameguy64/PSn00bSDK/releases/download/v0.24/PSn00bSDK-0.24-Linux.zip -o /tmp/sdk.zip
