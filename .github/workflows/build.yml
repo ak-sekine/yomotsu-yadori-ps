@@ -29,6 +29,7 @@ jobs:
           test -s build/yomotsu.exe
           test -s build/yomotsu-yadori-ps.bin
           test -s build/yomotsu-yadori-ps.cue
+          python3 tests/test_disc.py build/yomotsu-yadori-ps.bin build/yomotsu.exe
       - uses: actions/upload-artifact@v4
         with:
           name: yomotsu-yadori-ps

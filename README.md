@@ -2,9 +2,9 @@
 
 初代 PlayStation（PS1）向けの3Dホラーアドベンチャー。ゲームボーイ版とは別のリポジトリで開発する。
 
-**v0.1 試作**：PS1用 BIN/CUE を [ダウンロード](dist/yomotsu-yadori-ps-v0.1.zip) し、展開した同じディレクトリの `.cue` を PS1 エミュレーターで開く。BIOSが必要なエミュレーターでは自分で用意した正規のBIOSを使う。本配布物にBIOS・ソニーのライセンスデータは含まない。
+**v0.1.1 試作**：PS1用 BIN/CUE を [ダウンロード](dist/yomotsu-yadori-ps-v0.1.1.zip) し、展開した同じディレクトリの `.cue` を PS1 エミュレーターで開く。BIOSが必要なエミュレーターでは自分で用意した正規のBIOSを使う。本配布物にBIOS・ソニーのライセンスデータは含まない。
 
-GammaなどのCHD対応エミュレーター用：[CHD単体のダウンロード](dist/yomotsu-yadori-ps-v0.1.chd)。同じPS1ディスクをCHDに変換したもの。PCSX-ReARMed（HLE）でBIN単体・CHDの起動と操作を確認したが、Gamma実機では未確認。ZIPをそのまま取り込む必要はない。
+GammaなどのCHD対応エミュレーター用：[CHD単体のダウンロード](dist/yomotsu-yadori-ps-v0.1.1.chd)。同じPS1ディスクをCHDに変換したもの。v0.1.1 では SYSTEM.CNF の起動パスを正規の1区切りに修正。ゲームEXEそのものは v0.1 と同一。PCSX-ReARMed（HLE）でBIN単体・CHDの起動と操作を確認したが、Gamma実機では未確認。ZIPをそのまま取り込む必要はない。
 
 ![PS1上で実行した母屋の廊下](docs/screenshot-corridor.png)
 
@@ -56,6 +56,8 @@ SDKや商用BIOSは同梱しない。公式出荷機の無改造CD起動を保�
 効果音の再生成は `python3 tools/generate_sfx.py`。
 
 ## 検証と試作の限界
+
+- ディスクの厳密な起動パス、ISO9660 root directory、PS-X EXEの一致を tests/test_disc.py で検証する。v0.1 の誤った2区切りを再現し、v0.1.1で解消を確認。
 
 - ホスト側のゲームロジックテスト：全4探索棟の必須道具・送り火、ゲート解放、任意交換、キャンセル、押入れ、記録/復帰、連続移動。
 - PS1エミュレーター（PCSX-ReARMed、内蔵HLE BIOS）：実行形式のCD起動、タイトル、序章、回転・自由移動、室内から廊下への扉通過、母屋から客室棟、地図、SPU出力、日記の記録およびエミュレーター内リセットからの再開。スモークテストではRAMを読み取るのみで書き換えない。
