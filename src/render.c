@@ -43,25 +43,53 @@ static void text(int x,int y,int max,const char *s,int r,int g,int b,int level){
  x+=u<128?9:15;}
 }
 static V transform(int x,int y,int z,int u,int v){int a=x-cx,b=z-cz;return (V){(a*cc+b*ss)>>12,y-415,(a*ss-b*cc)>>12,u,v};}
-static V cut(V a,V b){int d=b.z-a.z,n=NEAR-a.z;return (V){a.x+(b.x-a.x)*n/d,a.y+(b.y-a.y)*n/d,NEAR,a.u+(b.u-a.u)*n/d,a.v+(b.v-a.v)*n/d};}
 static int clamp(int x,int a,int b){return x<a?a:x>b?b:x;}
 typedef struct {int x,y,u,v;} S;
-static S project(V p){return (S){160+p.x*120/p.z,81-p.y*120/p.z,p.u*256,p.v*256};}
-static int coordinate(S a,int axis){return axis?a.y:a.x;}
-static S clipedge(S a,S b,int axis,int bound){
- int d=coordinate(b,axis)-coordinate(a,axis),n=bound-coordinate(a,axis);
- return (S){a.x+(b.x-a.x)*n/d,a.y+(b.y-a.y)*n/d,a.u+(b.u-a.u)*n/d,a.v+(b.v-a.v)*n/d};
+/* Clip in camera space, not on an already projected screen. UVs carry
+ * 8 fractional bits all the way to the native GPU packet. */
+static int plane_distance(V p,int plane){
+ switch(plane){
+  case 0:return p.z-NEAR;
+  case 1:return FAR-p.z;
+  case 2:return 120*p.x+160*p.z;
+  case 3:return 159*p.z-120*p.x;
+  case 4:return 81*p.z-120*p.y;
+  default:return 78*p.z+120*p.y;
+ }
 }
-static int clip_plane(S *src,int count,S *dest,int axis,int bound,int lower){
- int n=0;for(int i=0;i<count;i++){S a=src[i],b=src[(i+1)%count];int ai=lower?coordinate(a,axis)>=bound:coordinate(a,axis)<=bound,bi=lower?coordinate(b,axis)>=bound:coordinate(b,axis)<=bound;if(ai)dest[n++]=a;if(ai!=bi)dest[n++]=clipedge(a,b,axis,bound);}return n;
+static V interpolate(V a,V b,int t,int scale){
+ return (V){a.x+(b.x-a.x)*t/scale,a.y+(b.y-a.y)*t/scale,a.z+(b.z-a.z)*t/scale,
+            a.u+(b.u-a.u)*t/scale,a.v+(b.v-a.v)*t/scale};
 }
-static void polygon(V *vertices,int count,int mat,int light,int depth){
- S p0[12],p1[12];
- for(int i=0;i<count;i++)p0[i]=project(vertices[i]);
- int n=clip_plane(p0,count,p1,0,0,1);if(n<3)return;
- n=clip_plane(p1,n,p0,0,W-1,0);if(n<3)return;
- n=clip_plane(p0,n,p1,1,0,1);if(n<3)return;
- n=clip_plane(p1,n,p0,1,159,0);if(n<3)return;
+static int clip_plane(const V *src,int count,V *dest,int plane){
+ int n=0;
+ for(int i=0;i<count;i++){
+  V a=src[i],b=src[(i+1)%count];
+  int da=plane_distance(a,plane),db=plane_distance(b,plane);
+  if(da>=0)dest[n++]=a;
+  if((da<0)!=(db<0)){
+   // Compute t in camera space. Shared edges use a canonical direction
+   // to prevent integer rounding from opening seams.
+   if(da<0){V tmp=a;a=b;b=tmp;int d=da;da=db;db=d;}
+   int t=(int)((int64_t)da*4096/(da-db));
+   dest[n++]=interpolate(a,b,t,4096);
+  }
+ }
+ return n;
+}
+static S project(V p){
+ int z=p.z<NEAR?NEAR:p.z;
+ return (S){clamp(160+p.x*120/z,0,W-1),clamp(81-p.y*120/z,0,159),p.u,p.v};
+}
+static void polygon(const V *vertices,int mat,int light){
+ V pts[2][12];memcpy(pts[0],vertices,4*sizeof(V));int n=4,buf=0;
+ for(int i=0;i<6;i++){
+  n=clip_plane(pts[buf],n,pts[buf^1],i);if(n<3)return;buf^=1;
+ }
+ S p0[12];int sum=0;
+ for(int i=0;i<n;i++){p0[i]=project(pts[buf][i]);sum+=pts[buf][i].z;}
+ int depth=clamp(12+sum/n/16,12,OT-1);
+ if(polycount>=2100)return;
  if(n==4){
    POLY_FT4 *q=prim(depth,sizeof(POLY_FT4));if(!q)return;polycount++;
    S a=p0[0],b=p0[1],c=p0[3],d=p0[2];
@@ -70,22 +98,40 @@ static void polygon(V *vertices,int count,int mat,int light,int depth){
    setUV4(q,a.u>>8,a.v>>8,b.u>>8,b.v>>8,c.u>>8,c.v>>8,d.u>>8,d.v>>8);return;
  }
  for(int i=1;i<n-1;i++){
-   if(polycount>2100)return;
+   if(polycount>=2100)return;
    POLY_FT3 *q=prim(depth,sizeof(POLY_FT3));if(!q)return;polycount++;
    S a0=p0[0],a1=p0[i],a2=p0[i+1];
-   setPolyFT3(q);setRGB0(q,light,light,light);q->tpage=texpage;q->clut=texclut[mat];setXY3(q,a0.x,a0.y,a1.x,a1.y,a2.x,a2.y);setUV3(q,a0.u>>8,a0.v>>8,a1.u>>8,a1.v>>8,a2.u>>8,a2.v>>8);
+   setPolyFT3(q);setRGB0(q,light,light,light);q->tpage=texpage;q->clut=texclut[mat];
+   setXY3(q,a0.x,a0.y,a1.x,a1.y,a2.x,a2.y);setUV3(q,a0.u>>8,a0.v>>8,a1.u>>8,a1.v>>8,a2.u>>8,a2.v>>8);
  }
 }
+static V gridpoint(const V *q,int x,int y,int d){
+ V a=interpolate(q[0],q[1],x,d),b=interpolate(q[3],q[2],x,d);
+ return interpolate(a,b,y,d);
+}
 static void quad(int x0,int y0,int z0,int x1,int y1,int z1,int x2,int y2,int z2,int x3,int y3,int z3,int mat,int shade){
- int u=(mat&3)*64,v=(mat>>2)*64;
- V src[4]={transform(x0,y0,z0,u,v+63),transform(x1,y1,z1,u+63,v+63),transform(x2,y2,z2,u+63,v),transform(x3,y3,z3,u,v)},out[6];
- int count=0,total=0;
- for(int i=0;i<4;i++){V a=src[i],b=src[(i+1)&3];if(a.z>=NEAR)out[count++]=a;if((a.z>=NEAR)!=(b.z>=NEAR))out[count++]=cut(a,b);}
- if(count<3)return;
- for(int i=0;i<count;i++)total+=out[i].z;
- int d=total/count;if(d>FAR)return;int light=clamp(shade-d/85,28,128);
- int depth=clamp(12+d/16,12,OT-1);
- polygon(out,count,mat,light,depth);
+ int u=(mat&3)*64*256,v=(mat>>2)*64*256,k=63*256;
+ V src[4]={transform(x0,y0,z0,u,v+k),transform(x1,y1,z1,u+k,v+k),transform(x2,y2,z2,u+k,v),transform(x3,y3,z3,u,v)};
+ int lo=src[0].z,hi=lo,sum=0;
+ for(int i=0;i<4;i++){int z=src[i].z;if(z<lo)lo=z;if(z>hi)hi=z;sum+=z;}
+ if(hi<NEAR||lo>FAR)return;
+ for(int plane=2;plane<6;plane++){
+  int any=0;for(int i=0;i<4;i++)any|=plane_distance(src[i],plane)>=0;if(!any)return;
+ }
+ int light=clamp(shade-clamp(sum/4,NEAR,FAR)/85,28,128);
+ // PS1 uses affine texture interpolation. Subdivide only nearby surfaces
+ // with large perspective depth differences. Keep the original UV region
+ // and shade consistent across sub-polygons.
+ int n=1;
+ if(hi-lo>128&&lo<1800)n=2;
+ if(hi-lo>240&&lo<700)n=4;
+ if(n==1){polygon(src,mat,light);return;}
+ V grid[5][5];
+ for(int y=0;y<=n;y++)for(int x=0;x<=n;x++)grid[y][x]=gridpoint(src,x,y,n);
+ for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+  V sub[4]={grid[y][x],grid[y][x+1],grid[y+1][x+1],grid[y+1][x]};
+  polygon(sub,mat,light);
+ }
 }
 static void floorquad(int x,int z,int y,int mat,int shade){
  quad(x-512,y,z-512,x+512,y,z-512,x+512,y,z+512,x-512,y,z+512,mat,shade);

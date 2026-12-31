@@ -105,6 +105,12 @@ tap(2);run(10);assert state()[6]==9;mapview=shot('map');assert mapview!=turned
 tap(0);run(6);assert state()[6]==2
 turn_to(0);walk_until(lambda s:s[1]<850);tap(8);assert state()[6]==2
 walk_until(lambda s:s[2]==85 and abs(s[1])<=65);shot('hub_corridor')
+# Optional visual regression sweep at the old-wing entrance, where oblique
+# fusuma handles were stretched and black wedges appeared along the screen edge.
+if '--rotation' in sys.argv[4:]:
+ for angle in (0,16,32,48,64,96,128,160,192,224,240):
+  turn_to(angle);shot('old_wing_angle_'+str(angle))
+
 turn_to(64);walk_until(lambda s:s[2]==83 and abs(s[0])<=65)
 turn_to(0);walk_until(lambda s:s[2]==82 and s[1]<-1200);tap(8);run(12)
 assert state()[2]==318, state();shot('guest_wing')
