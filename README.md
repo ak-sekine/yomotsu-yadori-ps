@@ -4,6 +4,8 @@
 
 **v0.1 試作**：PS1用 BIN/CUE を [ダウンロード](dist/yomotsu-yadori-ps-v0.1.zip) し、展開した同じディレクトリの `.cue` を PS1 エミュレーターで開く。BIOSが必要なエミュレーターでは自分で用意した正規のBIOSを使う。本配布物にBIOS・ソニーのライセンスデータは含まない。
 
+GammaなどのCHD対応エミュレーター用：[CHD単体のダウンロード](dist/yomotsu-yadori-ps-v0.1.chd)。同じPS1ディスクをCHDに変換したもの。PCSX-ReARMed（HLE）でBIN単体・CHDの起動と操作を確認したが、Gamma実機では未確認。ZIPをそのまま取り込む必要はない。
+
 ![PS1上で実行した母屋の廊下](docs/screenshot-corridor.png)
 
 ## 基本仕様
