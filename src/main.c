@@ -1,6 +1,7 @@
 #include "game.h"
 #include "render.h"
 #include "sound.h"
+#include "boot_trace.h"
 #include <psxpad.h>
 #include <psxapi.h>
 #include <psxetc.h>
@@ -40,8 +41,8 @@ static unsigned buttons(void){
  return out;
 }
 int main(void){
- render_init();sound_init();game_init(&game);memset(pad,0xff,sizeof(pad));InitPAD(pad[0],34,pad[1],34);StartPAD();ChangeClearPAD(0);
- InitCARD(1);StartCARD();_bu_init();read_card();
+ render_init();boot_trace(0x00ffffff);sound_init();boot_trace(0x0000ffff);game_init(&game);memset(pad,0xff,sizeof(pad));InitPAD(pad[0],34,pad[1],34);StartPAD();ChangeClearPAD(0);
+ boot_trace(0x00ff00ff);InitCARD(1);StartCARD();_bu_init();boot_trace(0x008080ff);read_card();boot_trace(0x0000ff80);
  for(;;){unsigned b=buttons();game_tick(&game,b,b&~prev);prev=b;
   if(game.request_save){game.request_save=0;if(!write_card())game.dialog="にっきちょうに きろくした。\nカードには かきこめなかった。";}
   sound_tick(&game);render_frame(&game);

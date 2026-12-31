@@ -1,4 +1,5 @@
 #include "sound.h"
+#include "boot_trace.h"
 #include "sfx_data.h"
 #include <psxspu.h>
 static int addresses[4],step_distance,last_x,last_z,last_cell,last_mode,last_heart,heart_timer;
@@ -6,7 +7,7 @@ static int upload(const unsigned char *s,int n,int at){
  SpuSetTransferMode(SPU_TRANSFER_BY_IO);SpuSetTransferStartAddr(at);SpuWrite((const uint32_t*)s,n);SpuIsTransferCompleted(SPU_TRANSFER_WAIT);return at+n;
 }
 void sound_init(void){
- SpuInit();SpuSetCommonMasterVolume(0x3500,0x3500);int at=0x1010;
+ SpuInit();boot_trace(0x00800080);SpuSetCommonMasterVolume(0x3500,0x3500);int at=0x1010;
  addresses[0]=at;at=upload(sfx_heart,sizeof(sfx_heart),at);
  addresses[1]=at;at=upload(sfx_step,sizeof(sfx_step),at);
  addresses[2]=at;at=upload(sfx_door,sizeof(sfx_door),at);

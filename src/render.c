@@ -1,4 +1,5 @@
 #include "render.h"
+#include "boot_trace.h"
 #include <psxgpu.h>
 #include <psxetc.h>
 #include <string.h>
@@ -177,16 +178,23 @@ static void mapview(const Game *g){
 void render_init(void){
  ResetGraph(0);
  for(int i=0;i<2;i++){SetDefDrawEnv(&frames[i].draw,0,i*240,W,H);SetDefDispEnv(&frames[i].disp,0,i*240,W,H);setRGB0(&frames[i].draw,6,5,5);frames[i].draw.isbg=1;frames[i].draw.dtd=1;ClearOTagR(frames[i].ot,OT);}
+ #ifdef YOMOTSU_BOOT_TRACE
+ PutDispEnv(&frames[0].disp);PutDrawEnv(&frames[0].draw);SetDispMask(1);
+ #endif
+ boot_trace(0x000000ff);
  texpage=getTPage(0,0,320,0);fontpage=getTPage(0,0,896,0);
  memset(texbuf,0,sizeof(texbuf));
  for(int i=0;i<16;i++){
   const uint8_t *b=material_texels[i];int xx=(i&3)*16,yy=(i>>2)*64;for(int y=0;y<64;y++)for(int x=0;x<16;x++)texbuf[(yy+y)*64+xx+x]=b[y*32+x*2]|(b[y*32+x*2+1]<<8);
   RECT cr={320,(short)(256+i),16,1};LoadImage(&cr,(uint32_t*)material_palettes[i]);DrawSync(0);texclut[i]=getClut(320,256+i);
  }
+ boot_trace(0x000080ff);
  RECT tr={320,0,64,256};LoadImage(&tr,(uint32_t*)texbuf);DrawSync(0);
+ boot_trace(0x00ffff00);
  memset(fontbuf,0,sizeof(fontbuf));for(int i=0;i<font_count&&i<256;i++){int xx=(i&15)*4,yy=(i>>4)*16;
   for(int y=0;y<16;y++)for(int x=0;x<16;x++)if(font_bitmap[i][y*2+x/8]&(0x80>>(x&7)))fontbuf[(yy+y)*64+xx+x/4]|=1<<((x&3)*4);}
  RECT f={896,0,64,256};LoadImage(&f,(uint32_t*)fontbuf);DrawSync(0);
+ boot_trace(0x00ff0000);
  static uint16_t fc[16]={0,0x7fff};RECT fc_r={896,256,16,1};LoadImage(&fc_r,(uint32_t*)fc);DrawSync(0);fontclut=getClut(896,256);
  active=0;SetDispMask(1);
 }
